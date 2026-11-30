@@ -169,7 +169,8 @@ export async function rank(ctx: AuthContext, customerId: string, b: RankBody, re
     if (!v) { leaveOut(p, 'Not published yet.'); continue; }
     const d = (v.data ?? {}) as ProductData;
     const si = d.sumInsured ?? {};
-    if (!(si.options?.includes(b.sumInsured) || (si.min && si.max && b.sumInsured >= si.min && b.sumInsured <= si.max))) {
+    // Q167: a product with no sum insured options or range (Home: worked out per property) fits any amount
+    if ((si.options?.length || (si.min && si.max)) && !(si.options?.includes(b.sumInsured) || (si.min && si.max && b.sumInsured >= si.min && b.sumInsured <= si.max))) {
       const offer = si.options?.length ? si.options.map(lakhs).join(', ') : si.min && si.max ? `${lakhs(si.min)} to ${lakhs(si.max)}` : 'none recorded';
       leaveOut(p, `${lakhs(b.sumInsured)} sum insured is not on offer (offers: ${offer}).`); continue;
     }

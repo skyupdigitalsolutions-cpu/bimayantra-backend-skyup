@@ -122,7 +122,8 @@ function check(ctx: AuthContext, c: Ctx, i: Inputs, upTo: number): Problem[] {
     }
     const si = c.data.sumInsured ?? {};
     if (!i.sumInsured) p.push({ field: 'sumInsured', messageId: 'GEN-01', params: { 'Field label': 'Sum insured' } });
-    else if (!(si.options?.includes(i.sumInsured) || (si.min && si.max && i.sumInsured >= si.min && i.sumInsured <= si.max))) p.push({ field: 'sumInsured', messageId: 'VAL-22' });
+    // Q167: a product with no sum insured options or range (Home: worked out per property) takes any amount
+    else if ((si.options?.length || (si.min && si.max)) && !(si.options?.includes(i.sumInsured) || (si.min && si.max && i.sumInsured >= si.min && i.sumInsured <= si.max))) p.push({ field: 'sumInsured', messageId: 'VAL-22' });
     else if (c.variant && ((c.variant.sumInsuredMin != null && i.sumInsured < c.variant.sumInsuredMin) || (c.variant.sumInsuredMax != null && i.sumInsured > c.variant.sumInsuredMax))) {
       p.push({ field: 'sumInsured', messageId: 'QT-46', params: { variant: c.variant.name, min: c.variant.sumInsuredMin ?? 0, max: c.variant.sumInsuredMax ?? 0 } });
     }

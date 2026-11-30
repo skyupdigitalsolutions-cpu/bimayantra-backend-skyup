@@ -150,11 +150,11 @@ describe('upgrade of a live Health template from before (catalogue:upgrade-templ
     const before = await as(adv.token).post('/my-products', { insurerId, typeId, code: 'OLD-1', data: { ...BASE, features: { ambulance: { value: 2000 }, restoration: { value: true } } } });
     expect(before.status).toBe(201);
 
-    const dry = await upgradeCategoryTemplates({ apply: false });
+    const dry = await upgradeCategoryTemplates({ apply: false, forms: ['HEALTH'] });
     expect(dry.upgraded).toHaveLength(1);
     expect(await TemplateVersion.countDocuments({ typeId })).toBe(1);
 
-    const r = await upgradeCategoryTemplates({ apply: true });
+    const r = await upgradeCategoryTemplates({ apply: true, forms: ['HEALTH'] });
     expect(r.upgraded[0]).toMatchObject({ type: 'Health', form: 'HEALTH', from: 1, to: 2, retyped: ['ambulance', 'restoration'] });
     expect(r.upgraded[0]!.added).toEqual(expect.arrayContaining(['inpatient', 'air_ambulance', 'ncb_max', 'wellness']));
     expect(r.upgraded[0]!.added).not.toContain('room_rent');
@@ -180,7 +180,7 @@ describe('upgrade of a live Health template from before (catalogue:upgrade-templ
     expect(after.status).toBe(201);
     expect((await ProductVersion.findById(after.body.data.publishedVersion.id).lean())!.templateId).toBe(v2!._id);
 
-    const again = await upgradeCategoryTemplates({ apply: true });
+    const again = await upgradeCategoryTemplates({ apply: true, forms: ['HEALTH'] });
     expect(again.upgraded).toEqual([]);
     expect(again.skipped).toEqual([{ type: 'Health', reason: 'already up to date' }]);
   });
@@ -188,10 +188,10 @@ describe('upgrade of a live Health template from before (catalogue:upgrade-templ
   it('a type with an open draft, or without a live template, is skipped', async () => {
     const { typeId } = await oldHealth();
     await TemplateVersion.create({ typeId, number: 2, status: 'DRAFT', isOpen: true, features: [], factors: [], questions: [], makerId: 'usr_x' });
-    const r = await upgradeCategoryTemplates({ apply: true });
+    const r = await upgradeCategoryTemplates({ apply: true, forms: ['HEALTH'] });
     expect(r.skipped).toEqual([{ type: 'Health', reason: 'a template draft is open: publish or discard it first' }]);
     await TemplateVersion.deleteMany({});
-    expect((await upgradeCategoryTemplates({ apply: true })).skipped[0]!.reason).toMatch(/no live template/);
+    expect((await upgradeCategoryTemplates({ apply: true, forms: ['HEALTH'] })).skipped[0]!.reason).toMatch(/no live template/);
   });
 });
 

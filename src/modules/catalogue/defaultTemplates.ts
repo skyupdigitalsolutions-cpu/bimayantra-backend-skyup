@@ -186,17 +186,44 @@ export const DEFAULT_TEMPLATES: Partial<Record<ProductFormCode, DefaultTemplate>
     ],
     questions: [{ key: 'occupation_class', label: 'Occupation class', dataType: 'Text', required: true }],
   },
+  // Home v2 (Nov 2026, OPEN-QUESTIONS Q167): features from the SBI General, ICICI Lombard, HDFC ERGO and Bajaj
+  // General home brochures. Most covers are add-ons in one brochure and built-in in another: the feature's cover
+  // status (Q163) says which. Limits that are formulas ("0.5% of SI, max ₹50,000 a month") are Text.
   HOME: {
     features: [
+      // Coverage
       yes('fire', 'Fire and allied perils', 'Coverage', true),
       yes('earthquake', 'Earthquake', 'Coverage'),
       yes('flood', 'Flood and storm', 'Coverage'),
-      yes('burglary', 'Burglary and theft', 'Coverage'),
-      { key: 'contents_limit', name: 'Contents limit', group: 'Limits and sub-limits', dataType: 'Amount in ₹' },
-      { key: 'jewellery_limit', name: 'Jewellery and valuables limit', group: 'Limits and sub-limits', dataType: 'Amount in ₹' },
-      yes('alternate_accommodation', 'Alternate accommodation', 'Benefits'),
+      { key: 'burglary', name: 'Burglary and theft', group: 'Coverage', dataType: 'Yes/No', requiredToPublish: true },
+      yes('terrorism', 'Terrorism', 'Coverage'),
+      { key: 'appliance_breakdown', name: 'Appliance breakdown', group: 'Coverage', dataType: 'Text', help: 'e.g. Repair of electrical and electronic appliances' },
+      { key: 'portable_equipment', name: 'Portable equipment', group: 'Coverage', dataType: 'Text', help: 'e.g. All risk, anywhere in India' },
+      { key: 'art_curios', name: 'Works of art, curios and paintings', group: 'Coverage', dataType: 'Text' },
+      yes('plate_glass', 'Plate glass', 'Coverage'),
+      { key: 'public_liability', name: 'Public liability', group: 'Coverage', dataType: 'Text' },
+      { key: 'personal_accident', name: 'Personal accident', group: 'Coverage', dataType: 'Text', help: 'e.g. Self and family, ages 3 months to 65 years' },
+      yes('baggage', 'Baggage', 'Coverage'),
+      { key: 'cash_in_transit', name: 'Cash in transit / ATM robbery', group: 'Coverage', dataType: 'Text', help: 'e.g. Within 6 hours of withdrawal' },
+      yes('key_replacement', 'Key and lock replacement', 'Coverage'),
+      { key: 'domestic_staff', name: 'Domestic staff cover', group: 'Coverage', dataType: 'Text', help: 'e.g. Liability to staff, staff property, employee compensation' },
+      { key: 'valuables_worldwide', name: 'Valuables covered worldwide', group: 'Coverage', dataType: 'Text' },
+      // Limits and sub-limits
+      { key: 'contents_limit', name: 'Contents limit', group: 'Limits and sub-limits', dataType: 'Text', help: 'e.g. No list needed above ₹5 lakh' },
+      { key: 'jewellery_limit', name: 'Jewellery and valuables limit', group: 'Limits and sub-limits', dataType: 'Text', help: 'e.g. 25% or 40% of the sum insured' },
+      { key: 'deductible', name: 'Deductible / excess', group: 'Limits and sub-limits', dataType: 'Text', help: 'e.g. 5% of each claim, minimum ₹2,500' },
+      { key: 'architect_fees', name: 'Architect and surveyor fees', group: 'Limits and sub-limits', dataType: 'Text', help: 'e.g. Up to 3% of the claim' },
+      { key: 'debris_removal', name: 'Debris removal', group: 'Limits and sub-limits', dataType: 'Text', help: 'e.g. Up to 1% of the claim' },
+      // Benefits
+      { key: 'alternate_accommodation', name: 'Alternate accommodation', group: 'Benefits', dataType: 'Text', help: 'e.g. 0.5% of SI, max ₹50,000 a month, up to 24 months' },
       yes('rent_loss', 'Loss of rent', 'Benefits'),
-      { key: 'exclusions', name: 'Main exclusions', group: 'Exclusions', dataType: 'Text' },
+      yes('temporary_resettlement', 'Temporary resettlement', 'Benefits'),
+      { key: 'emergency_purchases', name: 'Emergency purchases', group: 'Benefits', dataType: 'Text', help: 'e.g. Up to ₹20,000' },
+      yes('si_reinstatement', 'Automatic reinstatement of sum insured', 'Benefits'),
+      yes('average_waived', 'Average clause waived', 'Benefits'),
+      // Exclusions
+      { key: 'unoccupied_limit', name: 'Unoccupied home limit', group: 'Exclusions', dataType: 'Days', help: 'Days a home can stay empty and still be covered' },
+      { key: 'exclusions', name: 'Main exclusions', group: 'Exclusions', dataType: 'Text', requiredToPublish: true },
     ],
     factors: [
       { key: 'sum_insured', name: 'Sum insured', kind: 'VALUE', source: 'Sum insured', values: ['1000000', '2500000', '5000000', '10000000'] },
@@ -254,6 +281,7 @@ export async function seedCategoryTemplates(opts: { apply: boolean; makerId?: st
  */
 const RETYPED: Partial<Record<ProductFormCode, Record<string, DataType>>> = {
   HEALTH: { ambulance: 'Amount in ₹', restoration: 'Yes/No' },
+  HOME: { contents_limit: 'Amount in ₹', jewellery_limit: 'Amount in ₹', alternate_accommodation: 'Yes/No' }, // Q167
 };
 
 type TplFeature = { key: string; name: string; group: Group; dataType: DataType; requiredToPublish: boolean; help: string | null };
@@ -269,7 +297,7 @@ type TplFeature = { key: string; name: string; group: Group; dataType: DataType;
  * were built on until their next edit (AC-P21-1); published versions are never changed.
  */
 export async function upgradeCategoryTemplates(opts: { apply: boolean; forms?: ProductFormCode[]; makerId?: string }) {
-  const forms = opts.forms ?? ['HEALTH'];
+  const forms = opts.forms ?? ['HEALTH', 'HOME'];
   const report: { apply: boolean; upgraded: Array<{ type: string; form: string; from: number; to: number; added: string[]; retyped: string[] }>; skipped: Array<{ type: string; reason: string }> } = { apply: opts.apply, upgraded: [], skipped: [] };
   const types = await InsuranceType.find({ ownerAccountId: null }, { name: 1, productForm: 1 }).sort({ name: 1 }).lean<Array<{ _id: string; name: string; productForm?: string | null }>>();
   for (const t of types) {

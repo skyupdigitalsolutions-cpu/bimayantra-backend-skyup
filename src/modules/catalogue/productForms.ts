@@ -47,6 +47,11 @@ export interface ProductForm {
   missing: { sumInsured: string; policyTerms: string; adultEntryAge: string };
   sections: string[];
   fields: DetailField[];
+  /**
+   * Home v2 (Q167): the sum insured is worked out per property (built-up area × construction cost), so brochures give
+   * no options or range. Products of such a form may be published without one; quotations then take any amount.
+   */
+  sumInsuredOptional?: boolean;
 }
 
 const STD_MISSING = { sumInsured: 'sum insured options or range', policyTerms: 'policy term options', adultEntryAge: 'adult entry ages' };
@@ -189,18 +194,33 @@ const FORMS: Record<ProductFormCode, ProductForm> = {
       { key: 'occupationClasses', label: 'Occupation classes accepted', type: 'CHOICES', section: 'Eligibility', options: ['Class I', 'Class II', 'Class III'] },
     ],
   },
+  // Home v2 (Nov 2026, OPEN-QUESTIONS Q167): fields common to the SBI General Simple Home, ICICI Lombard Home,
+  // HDFC ERGO Home and Bajaj General My Home All Risk brochures. Keys and option words of v1 are kept, so saved
+  // products stay valid (valuationBasis was one choice; a single saved choice is read as a list of one).
   HOME: {
-    code: 'HOME', label: 'Home', entryAges: 'NONE', variantCoverTypes: false,
+    code: 'HOME', label: 'Home', entryAges: 'NONE', variantCoverTypes: false, sumInsuredOptional: true,
     labels: { sumInsured: 'Sum insured', policyTerms: 'Policy terms (years)', adultEntryAge: 'Owner age' },
     missing: { sumInsured: 'sum insured options or range', policyTerms: 'policy term options', adultEntryAge: 'owner ages' },
-    sections: ['Property', 'Cover'],
+    sections: ['Property', 'Cover', 'Valuation', 'Terms'],
     fields: [
-      { key: 'coverFor', label: 'Covers', type: 'CHOICES', section: 'Cover', required: true, options: ['Building structure', 'Home contents', 'Valuables and jewellery'] },
       { key: 'propertyTypes', label: 'Property types', type: 'CHOICES', section: 'Property', required: true, options: ['Independent house', 'Apartment / flat', 'Villa', 'Row house'] },
-      { key: 'occupancy', label: 'For', type: 'CHOICES', section: 'Property', options: ['Owner', 'Tenant'] },
+      { key: 'occupancy', label: 'Who can buy', type: 'CHOICES', section: 'Property', options: ['Owner', 'Tenant', 'Organisation / firm'] },
+      { key: 'tenantsCanInsure', label: 'What tenants can insure', type: 'TEXT', section: 'Property', help: 'e.g. Contents only' },
+      { key: 'constructionAccepted', label: 'Construction accepted', type: 'TEXT', section: 'Property', help: 'e.g. Not kutcha; brick, stone or concrete walls with RCC or tile roof' },
+      { key: 'underConstructionCovered', label: 'Property under construction covered', type: 'YES_NO', section: 'Property' },
       { key: 'maxPropertyAgeYears', label: 'Oldest building accepted', type: 'YEARS', section: 'Property', min: 0, max: 200 },
-      { key: 'valuationBasis', label: 'Valuation basis', type: 'CHOICE', section: 'Cover', options: ['Reinstatement value', 'Market value', 'Agreed value'] },
-      { key: 'perils', label: 'Perils covered', type: 'CHOICES', section: 'Cover', options: ['Fire', 'Lightning', 'Earthquake', 'Flood and storm', 'Burglary and theft', 'Riot and strike'] },
+      { key: 'coverFor', label: 'Covers', type: 'CHOICES', section: 'Cover', required: true, options: ['Building structure', 'Home contents', 'Valuables and jewellery', 'Portable equipment', 'Works of art and curios'] },
+      { key: 'coverBasis', label: 'Cover basis', type: 'CHOICE', section: 'Cover', options: ['Named perils', 'All risk'] },
+      { key: 'coverCombinations', label: 'Buying covers separately', type: 'TEXT', section: 'Cover', help: 'e.g. Building only, contents only or both; burglary not on its own' },
+      { key: 'perils', label: 'Perils covered', type: 'CHOICES', section: 'Cover', options: ['Fire', 'Lightning', 'Explosion / implosion', 'Aircraft damage', 'Riot and strike', 'Flood and storm', 'Impact damage', 'Subsidence and landslide', 'Bursting of water tanks and pipes', 'Missile testing', 'Sprinkler leakage', 'Bush fire', 'Earthquake', 'Burglary and theft', 'Terrorism'] },
+      { key: 'valuationBasis', label: 'Building valuation', type: 'CHOICES', section: 'Valuation', options: ['Reinstatement value', 'Market value', 'Agreed value', 'Indemnity'] },
+      { key: 'contentsValuation', label: 'Contents valuation', type: 'CHOICES', section: 'Valuation', options: ['Market value', 'New for old / replacement', 'Indemnity'] },
+      { key: 'jewelleryValuation', label: 'Jewellery valuation', type: 'TEXT', section: 'Valuation', help: 'e.g. Market value, or agreed value with a valuation report' },
+      { key: 'sumInsuredMethod', label: 'How the sum insured is worked out', type: 'TEXT', section: 'Valuation', help: 'e.g. Built-up area (sq ft) × construction cost in the area; land not included' },
+      { key: 'multiYearDiscount', label: 'Multi-year discount', type: 'TEXT', section: 'Terms', help: 'e.g. 2 years 5%, 3 years 7.5%' },
+      { key: 'otherDiscounts', label: 'Other discounts', type: 'TEXT', section: 'Terms', help: 'e.g. Discount for choosing an excess' },
+      { key: 'siEscalation', label: 'Sum insured grows each year', type: 'TEXT', section: 'Terms', help: 'e.g. +10% a year on long-term policies' },
+      { key: 'claimProcess', label: 'Claim process and time', type: 'TEXT', section: 'Terms', help: 'e.g. Surveyor within 48 hours; documents processed in 7 days' },
     ],
   },
   GENERIC: {
@@ -234,7 +254,7 @@ export const formOfType = (t: { productForm?: string | null; name?: string | nul
 
 /** What the + Product screens need to draw the category's form. */
 export const formView = (f: ProductForm) => ({
-  code: f.code, label: f.label, entryAges: f.entryAges, variantCoverTypes: f.variantCoverTypes, labels: f.labels, sections: f.sections,
+  code: f.code, label: f.label, entryAges: f.entryAges, variantCoverTypes: f.variantCoverTypes, sumInsuredOptional: !!f.sumInsuredOptional, labels: f.labels, sections: f.sections,
   fields: f.fields.map((x) => ({ key: x.key, label: x.label, type: x.type, section: x.section, required: !!x.required, options: x.options ? [...x.options] : null, min: x.min ?? null, max: x.max ?? null, help: x.help ?? null })),
 });
 export const formList = () => PRODUCT_FORMS.map((c) => ({ code: c, label: FORMS[c].label, fieldCount: FORMS[c].fields.length }));
@@ -280,7 +300,8 @@ export function checkDetails(form: ProductForm, details: Record<string, unknown>
         if (typeof raw !== 'string' || !f.options?.includes(raw)) problems.push({ field: at, messageId: 'VAL-22' }); else clean[key] = raw;
         break;
       case 'CHOICES': {
-        const list = Array.isArray(raw) ? raw : null;
+        // A single choice saved before the field took several (Home valuationBasis, Q167) is a list of one
+        const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : null;
         if (!list || list.some((x) => typeof x !== 'string' || !f.options?.includes(x))) problems.push({ field: at, messageId: 'VAL-22' });
         else clean[key] = f.options!.filter((o) => list.includes(o)); // de-duplicated, in the form's order
         break;

@@ -129,7 +129,7 @@ export async function publishCheck(kind: 'VERIFIED' | 'OWN', insurerId: string, 
     if (cmin > cmax) f('childMax', 'CAT-16');
   }
   const si = d.sumInsured ?? {};
-  if (!(si.options?.length) && !(si.min && si.max)) missing.push(form.missing.sumInsured);
+  if (!form.sumInsuredOptional && !(si.options?.length) && !(si.min && si.max)) missing.push(form.missing.sumInsured); // Q167
   if (si.min && si.max && si.min > si.max) f('sumInsured.max', 'CAT-16');
   if (!d.policyTerms?.length) missing.push(form.missing.policyTerms);
   const det = checkDetails(form, d.details);
