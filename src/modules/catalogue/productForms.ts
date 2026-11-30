@@ -84,19 +84,38 @@ const LIFE_COMMON: DetailField[] = [
 ];
 
 const FORMS: Record<ProductFormCode, ProductForm> = {
+  // Health v2 (Nov 2026): fields common to the ICICI Health Elite Plus, Care Classic and Corona Kavach brochures
+  // (OPEN-QUESTIONS Q162). Grace period is the shared `gracePeriodDays`, so it is not repeated here.
   HEALTH: {
     code: 'HEALTH', label: 'Health', entryAges: 'ADULT_CHILD', variantCoverTypes: true,
     labels: STD_LABELS, missing: STD_MISSING,
-    sections: ['Plan', 'Members', 'Cost sharing', 'Renewal', 'Network'],
+    sections: ['Plan', 'Eligibility', 'Members', 'Cost sharing', 'Discounts', 'Renewal', 'Policy terms', 'Network'],
     fields: [
-      { key: 'planType', label: 'Plan type', type: 'CHOICE', section: 'Plan', options: ['Individual', 'Family floater', 'Senior citizen', 'Top-up', 'Super top-up', 'Critical illness', 'Disease-specific'] },
+      { key: 'planType', label: 'Plan type', type: 'CHOICE', section: 'Plan', options: ['Comprehensive', 'Individual', 'Family floater', 'Senior citizen', 'Top-up', 'Super top-up', 'Critical illness', 'Disease-specific'] },
+      { key: 'zonalPricing', label: 'Premium depends on zone / city', type: 'YES_NO', section: 'Plan' },
+      { key: 'pricingZones', label: 'Zones and their cities', type: 'TEXT', section: 'Plan', help: 'e.g. Zone A: Delhi, Mumbai; Zone B: Bangalore, Pune; Zone C: rest of India' },
+      { key: 'proposerMinAge', label: 'Proposer minimum age', type: 'YEARS', section: 'Eligibility', min: 0, max: 120 },
+      { key: 'noMaxEntryAge', label: 'No upper entry age for adults', type: 'YES_NO', section: 'Eligibility', help: 'Yes sets the adult maximum entry age to the highest age allowed' },
+      { key: 'childFloaterOnlyUpTo', label: 'Children up to this age only on a floater', type: 'YEARS', section: 'Eligibility', min: 0, max: 25 },
+      { key: 'childExitAge', label: 'Child exit age', type: 'YEARS', section: 'Eligibility', min: 0, max: 35 },
+      { key: 'preMedicalCheckup', label: 'Pre-policy medical check-up', type: 'TEXT', section: 'Eligibility', help: 'e.g. Not needed below age 46 and sum insured up to ₹10 lakh' },
+      { key: 'relationshipsCovered', label: 'Relationships covered', type: 'CHOICES', section: 'Members', options: ['Self', 'Spouse', 'Children', 'Parents', 'Parents-in-law', 'Siblings', 'Grandparents', 'Grandchildren'] },
       { key: 'maxAdults', label: 'Most adults on one policy', type: 'NUMBER', section: 'Members', min: 1, max: 20 },
       { key: 'maxChildren', label: 'Most children on one policy', type: 'NUMBER', section: 'Members', min: 0, max: 20 },
       { key: 'deductible', label: 'Deductible (top-up / super top-up)', type: 'AMOUNT', section: 'Cost sharing' },
       { key: 'coPaymentPercent', label: 'Co-payment', type: 'PERCENT', section: 'Cost sharing' },
       { key: 'coPaymentFromAge', label: 'Co-payment applies from age', type: 'YEARS', section: 'Cost sharing', min: 0, max: 120 },
+      { key: 'voluntaryCoPayOptions', label: 'Voluntary co-payment options (%)', type: 'NUMBER_LIST', section: 'Cost sharing', min: 1, max: 50, help: 'e.g. 5, 10, 15, 20' },
+      { key: 'zoneCoPay', label: 'Zone co-payment (treated in a higher zone)', type: 'TEXT', section: 'Cost sharing', help: 'e.g. 8% one zone up, 16% two zones up' },
+      { key: 'multiYearDiscount', label: 'Multi-year discount', type: 'TEXT', section: 'Discounts', help: 'e.g. 2 years: 10% on 2nd year; 3 years: 15% on 3rd year' },
+      { key: 'otherDiscounts', label: 'Other discounts', type: 'TEXT', section: 'Discounts', help: 'e.g. Pneumococcal vaccine 2.5%; Health care workers 5%' },
       { key: 'lifelongRenewal', label: 'Lifelong renewal', type: 'YES_NO', section: 'Renewal' },
       { key: 'portability', label: 'Portability accepted', type: 'YES_NO', section: 'Renewal' },
+      { key: 'freeLookDays', label: 'Free-look period', type: 'DAYS', section: 'Policy terms', min: 0, max: 60 },
+      { key: 'taxBenefit80D', label: 'Tax benefit under Section 80D', type: 'YES_NO', section: 'Policy terms' },
+      { key: 'claimIntimation', label: 'Claim intimation', type: 'TEXT', section: 'Policy terms', help: 'e.g. 48 hours before a planned admission; 24 hours after an emergency' },
+      { key: 'claimSettlementTime', label: 'Claim settlement time', type: 'TEXT', section: 'Policy terms', help: 'e.g. Reimbursement 14 days; cashless reply 2 hours' },
+      { key: 'cancellationRefund', label: 'Cancellation refund', type: 'TEXT', section: 'Policy terms', help: 'e.g. 1-year policy: 80% within 1 month, 60% within 3 months…' },
       { key: 'networkHospitals', label: 'Network hospitals', type: 'NUMBER', section: 'Network', min: 0, max: 100000 },
     ],
   },

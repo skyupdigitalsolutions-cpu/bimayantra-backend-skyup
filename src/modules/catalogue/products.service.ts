@@ -15,7 +15,7 @@ import { ocrMarksFor } from './ocr.service.js';
 import { assertVisibleInsurer, assertVisibleType } from './private.service.js';
 import { ProductVariant, defaultVariantFor } from './variant.model.js';
 import { InsurerMapping } from '../insurers/mapping.model.js';
-import { asInput, checkVariants, copyVariants, missingOnVariants, normaliseCustomFeatures, variantsOf, writeVariants, type CustomFeature, type FeatureValue, type VariantInput } from './variants.service.js';
+import { asInput, checkVariants, copyVariants, missingOnVariants, normaliseCustomFeatures, variantsOf, writeVariants, type CustomFeature, type FeatureCover, type FeatureValue, type VariantInput } from './variants.service.js';
 import { checkDetails, formOfType, formView, missingDetails, productForm, type ProductForm } from './productForms.js';
 
 /** The product version's values (validated field by field on the route; completeness is checked on submit). */
@@ -24,7 +24,8 @@ export interface ProductData {
   adultMin?: number; adultMax?: number; coversChildren?: boolean; childMin?: number | null; childMax?: number | null;
   sumInsured?: { options?: number[]; min?: number | null; max?: number | null };
   policyTerms?: number[];
-  features?: Record<string, { value?: string | number | boolean | null; page?: number | null; notStated?: boolean; asPrinted?: string | null; printedName?: string | null }>;
+  /** cover (Q163): BUILT_IN in the base policy, ADD_ON for extra premium, NOT_COVERED; none = not said. */
+  features?: Record<string, { value?: string | number | boolean | null; page?: number | null; notStated?: boolean; asPrinted?: string | null; printedName?: string | null; cover?: FeatureCover | null }>;
   addOns?: Array<{ name: string; description?: string | null; priceType: 'FIXED' | 'PERCENT'; value: number }>;
   pricingMode?: 'RATE_TABLE' | 'MANUAL_ENTRY'; taxPercent?: number;
   nomineeRequired?: boolean; maxNominees?: number; gracePeriodDays?: number | null;
@@ -82,6 +83,9 @@ export async function prepareData(typeId: string, d: ProductData): Promise<Produ
   const { problems, clean } = checkDetails(form, d.details);
   if (problems.length) throw AppError.fields(problems);
   out.details = clean;
+  // Health v2 (Q162): "No upper entry age" sets the adult maximum to the highest age that can be entered (CFG-150),
+  // so quotations keep checking ages the same way.
+  if (clean.noMaxEntryAge === true && form.entryAges !== 'NONE') out.adultMax = cfgNum('CFG-150');
   return out;
 }
 
@@ -395,7 +399,7 @@ export async function productApprovals(ctx: AuthContext) {
 /** Feature values as advisors see them: "Not stated in source" shows as "Not stated by insurer" (AC-P22-5). */
 function advisorData(d: ProductData) {
   // asPrinted / printedName: the brochure's own words, shown beside the value (Nov 2026)
-  const features = Object.fromEntries(Object.entries(d.features ?? {}).map(([k, v]) => [k, v.notStated ? { value: NOT_STATED, page: null } : { value: v.value ?? null, page: v.page ?? null, ...(v.asPrinted ? { asPrinted: v.asPrinted } : {}), ...(v.printedName ? { printedName: v.printedName } : {}) }]));
+  const features = Object.fromEntries(Object.entries(d.features ?? {}).map(([k, v]) => [k, v.notStated ? { value: NOT_STATED, page: null } : { value: v.value ?? null, page: v.page ?? null, ...(v.asPrinted ? { asPrinted: v.asPrinted } : {}), ...(v.printedName ? { printedName: v.printedName } : {}), ...(v.cover ? { cover: v.cover } : {}) }]));
   return { ...d, features };
 }
 

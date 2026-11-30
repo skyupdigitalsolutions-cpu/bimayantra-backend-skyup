@@ -11,8 +11,9 @@
  * PROVISIONAL (OPEN-QUESTIONS Q143): feature lists, rating factors and bands are a first draft for SkyUp to review.
  */
 import { newId } from '../../lib/ids.js';
-import { isDuplicateKey } from '../../lib/mongo.js';
-import { InsuranceType, TemplateVersion, type FACTOR_SOURCES, type FEATURE_GROUPS, type DATA_TYPES } from './types.model.js';
+import { isDuplicateKey, withTx } from '../../lib/mongo.js';
+import { audit } from '../audit/audit.service.js';
+import { InsuranceType, TemplateVersion, type FACTOR_SOURCES, type FEATURE_GROUPS, type DATA_TYPES, type TemplateDoc } from './types.model.js';
 import { formOfType, type ProductFormCode } from './productForms.js';
 import { ensureStartingTypes } from './types.service.js';
 
@@ -68,26 +69,54 @@ const LIFE_FEATURES: F[] = [
 ];
 
 export const DEFAULT_TEMPLATES: Partial<Record<ProductFormCode, DefaultTemplate>> = {
+  // Health v2 (Nov 2026, OPEN-QUESTIONS Q162): features from the ICICI Health Elite Plus, Care Classic and Corona Kavach
+  // brochures. Limits that are formulas ("1% of SI, max ₹10,000") are Text, so the brochure's own words fit.
+  // Keys kept from v1 never change meaning; upgradeCategoryTemplates() adds the new ones to a live v1.
   HEALTH: {
     features: [
-      { key: 'room_rent', name: 'Room rent limit', group: 'Limits and sub-limits', dataType: 'Text', requiredToPublish: true, help: 'e.g. Single private room, or ₹5,000 a day' },
-      { key: 'icu_limit', name: 'ICU limit', group: 'Limits and sub-limits', dataType: 'Text' },
-      { key: 'co_payment', name: 'Co-payment', group: 'Limits and sub-limits', dataType: 'Percentage' },
+      // Coverage
+      { key: 'inpatient', name: 'In-patient hospitalisation', group: 'Coverage', dataType: 'Text', requiredToPublish: true, help: 'e.g. Up to sum insured' },
+      yes('day_care', 'Day-care procedures', 'Coverage'),
+      { key: 'pre_hosp', name: 'Pre-hospitalisation', group: 'Coverage', dataType: 'Days', requiredToPublish: true },
+      { key: 'post_hosp', name: 'Post-hospitalisation', group: 'Coverage', dataType: 'Days', requiredToPublish: true },
+      yes('ayush', 'AYUSH treatment', 'Coverage'),
+      yes('domiciliary', 'Domiciliary hospitalisation', 'Coverage'),
+      { key: 'home_care', name: 'Home care treatment', group: 'Coverage', dataType: 'Text', help: 'e.g. 5% of SI, max ₹25,000' },
+      { key: 'modern_treatments', name: 'Modern treatments', group: 'Coverage', dataType: 'Text', help: 'e.g. Up to SI, or sub-limits per treatment' },
+      { key: 'ambulance', name: 'Road ambulance', group: 'Coverage', dataType: 'Text', help: 'e.g. ₹2,000 per hospitalisation' },
+      { key: 'air_ambulance', name: 'Air ambulance', group: 'Coverage', dataType: 'Text' },
+      { key: 'organ_donor', name: 'Organ donor expenses', group: 'Coverage', dataType: 'Text', help: 'e.g. Up to SI, or 10% of SI' },
+      yes('maternity', 'Maternity cover', 'Coverage'),
+      { key: 'assisted_reproduction', name: 'Assisted reproductive treatment', group: 'Coverage', dataType: 'Text' },
+      { key: 'worldwide_cover', name: 'Worldwide cover', group: 'Coverage', dataType: 'Text', help: 'e.g. SI ₹25 lakh and above, 10% co-pay' },
+      { key: 'opd_cover', name: 'OPD cover', group: 'Coverage', dataType: 'Text' },
+      { key: 'hospital_daily_cash', name: 'Hospital daily cash', group: 'Coverage', dataType: 'Text', help: 'e.g. 0.5% of SI a day, max 15 days' },
+      // Waiting periods
       { key: 'initial_wait', name: 'Initial waiting period', group: 'Waiting periods', dataType: 'Days', requiredToPublish: true },
       { key: 'ped_wait', name: 'Pre-existing disease waiting period', group: 'Waiting periods', dataType: 'Months', requiredToPublish: true },
       { key: 'specific_illness_wait', name: 'Specific illness waiting period', group: 'Waiting periods', dataType: 'Months' },
-      yes('maternity', 'Maternity cover', 'Coverage'),
+      { key: 'lifestyle_wait', name: 'Diabetes, hypertension and cardiac waiting period', group: 'Waiting periods', dataType: 'Days' },
+      { key: 'critical_illness_wait', name: 'Critical illness waiting period', group: 'Waiting periods', dataType: 'Days' },
       { key: 'maternity_wait', name: 'Maternity waiting period', group: 'Waiting periods', dataType: 'Months' },
-      { key: 'pre_hosp', name: 'Pre-hospitalisation', group: 'Coverage', dataType: 'Days' },
-      { key: 'post_hosp', name: 'Post-hospitalisation', group: 'Coverage', dataType: 'Days' },
-      yes('day_care', 'Day-care procedures', 'Coverage'),
-      yes('ayush', 'AYUSH treatment', 'Coverage'),
-      yes('domiciliary', 'Domiciliary hospitalisation', 'Coverage'),
-      { key: 'ambulance', name: 'Ambulance cover', group: 'Coverage', dataType: 'Amount in ₹' },
-      yes('restoration', 'Restoration of sum insured', 'Benefits'),
-      { key: 'ncb', name: 'No-claim bonus', group: 'Benefits', dataType: 'Percentage' },
+      // Limits and sub-limits
+      { key: 'room_rent', name: 'Room rent limit', group: 'Limits and sub-limits', dataType: 'Text', requiredToPublish: true, help: 'e.g. Single private room, or ₹5,000 a day' },
+      { key: 'icu_limit', name: 'ICU limit', group: 'Limits and sub-limits', dataType: 'Text' },
+      { key: 'co_payment', name: 'Co-payment', group: 'Limits and sub-limits', dataType: 'Percentage' },
+      { key: 'cataract_limit', name: 'Cataract limit', group: 'Limits and sub-limits', dataType: 'Text', help: 'e.g. 10% of SI, max ₹1 lakh per eye' },
+      // Benefits
+      { key: 'restoration', name: 'Restoration of sum insured', group: 'Benefits', dataType: 'Text', help: 'e.g. 100% of base SI, unlimited times' },
+      { key: 'ncb', name: 'No-claim bonus', group: 'Benefits', dataType: 'Percentage', help: '% added per claim-free year' },
+      { key: 'ncb_max', name: 'No-claim bonus maximum', group: 'Benefits', dataType: 'Percentage' },
+      yes('ncb_reduces', 'No-claim bonus reduces after a claim', 'Benefits'),
       yes('health_checkup', 'Free health check-up', 'Benefits'),
       yes('consumables', 'Consumables cover', 'Benefits'),
+      yes('second_opinion', 'Second opinion', 'Benefits'),
+      { key: 'tele_consultation', name: 'Tele-consultation', group: 'Benefits', dataType: 'Text', help: 'e.g. Unlimited' },
+      { key: 'compassionate_visit', name: 'Compassionate visit', group: 'Benefits', dataType: 'Text' },
+      { key: 'nursing_at_home', name: 'Nursing at home', group: 'Benefits', dataType: 'Text' },
+      yes('si_protector', 'Sum insured protector (inflation)', 'Benefits'),
+      { key: 'wellness', name: 'Wellness programme', group: 'Benefits', dataType: 'Text' },
+      // Exclusions
       { key: 'exclusions', name: 'Main exclusions', group: 'Exclusions', dataType: 'Text' },
     ],
     factors: [
@@ -214,6 +243,79 @@ export async function seedCategoryTemplates(opts: { apply: boolean; makerId?: st
       }
     }
     report.created.push({ type: t.name, form: form.code, features: tpl.features.length });
+  }
+  return report;
+}
+
+/**
+ * Features of a v1 default whose data type changed in the newer default (Health v2, Q162): a live template that still
+ * has the v1 type gets the new one. A type an admin changed is left as it is. Values already saved on products are
+ * never rewritten (a number or Yes/No still shows in a Text feature).
+ */
+const RETYPED: Partial<Record<ProductFormCode, Record<string, DataType>>> = {
+  HEALTH: { ambulance: 'Amount in ₹', restoration: 'Yes/No' },
+};
+
+type TplFeature = { key: string; name: string; group: Group; dataType: DataType; requiredToPublish: boolean; help: string | null };
+
+/**
+ * Upgrade (dry run unless `apply`): for every SkyUp type of the given forms with a live template, a new template
+ * version (ACTIVE; the earlier one RETIRED, as an approval does) that has every feature of the newer default.
+ *  - Features already in the live template keep their key, name, group and required flag (admin edits are kept).
+ *  - Features missing from it are added; RETYPED v1 features get the new data type.
+ *  - Features an admin added that are not in the default stay, at the end.
+ *  - Rating factors and quotation questions are copied unchanged.
+ * Types with nothing to add, no live template, or an open draft are skipped (reported). Products keep the version they
+ * were built on until their next edit (AC-P21-1); published versions are never changed.
+ */
+export async function upgradeCategoryTemplates(opts: { apply: boolean; forms?: ProductFormCode[]; makerId?: string }) {
+  const forms = opts.forms ?? ['HEALTH'];
+  const report: { apply: boolean; upgraded: Array<{ type: string; form: string; from: number; to: number; added: string[]; retyped: string[] }>; skipped: Array<{ type: string; reason: string }> } = { apply: opts.apply, upgraded: [], skipped: [] };
+  const types = await InsuranceType.find({ ownerAccountId: null }, { name: 1, productForm: 1 }).sort({ name: 1 }).lean<Array<{ _id: string; name: string; productForm?: string | null }>>();
+  for (const t of types) {
+    const form = formOfType(t);
+    if (!forms.includes(form.code)) continue;
+    const def = defaultTemplateFor(form.code);
+    if (!def) continue;
+    const live = await TemplateVersion.findOne({ typeId: t._id, status: 'ACTIVE' }).lean<TemplateDoc>();
+    if (!live) { report.skipped.push({ type: t.name, reason: 'no live template (run catalogue:seed-templates first)' }); continue; }
+    if (await TemplateVersion.exists({ typeId: t._id, isOpen: true })) { report.skipped.push({ type: t.name, reason: 'a template draft is open: publish or discard it first' }); continue; }
+    const have = new Map<string, TplFeature>(live.features.map((f) => [f.key, { key: f.key, name: f.name, group: f.group as Group, dataType: f.dataType as DataType, requiredToPublish: !!f.requiredToPublish, help: f.help ?? null }]));
+    const retype = RETYPED[form.code] ?? {};
+    const added: string[] = []; const retyped: string[] = [];
+    const merged: TplFeature[] = [];
+    for (const d of def.features) {
+      const cur = have.get(d.key);
+      if (!cur) { added.push(d.key); merged.push({ key: d.key, name: d.name, group: d.group as Group, dataType: d.dataType as DataType, requiredToPublish: d.requiredToPublish, help: d.help }); continue; }
+      const change = retype[d.key] !== undefined && cur.dataType === retype[d.key] && cur.dataType !== d.dataType;
+      if (change) retyped.push(d.key);
+      merged.push({ ...cur, ...(change ? { name: d.name, dataType: d.dataType as DataType, help: d.help } : {}) });
+    }
+    const inDefault = new Set(def.features.map((f) => f.key));
+    for (const f of [...live.features].sort((a, b) => a.order - b.order)) if (!inDefault.has(f.key)) merged.push(have.get(f.key)!);
+    if (!added.length && !retyped.length) { report.skipped.push({ type: t.name, reason: 'already up to date' }); continue; }
+    const last = await TemplateVersion.findOne({ typeId: t._id }, { number: 1 }).sort({ number: -1 }).lean<{ number: number }>();
+    const to = (last?.number ?? live.number) + 1;
+    if (opts.apply) {
+      const maker = opts.makerId ?? 'system:upgrade';
+      try {
+        await withTx(async (session) => {
+          const s = session ?? undefined;
+          await TemplateVersion.updateOne({ _id: live._id, status: 'ACTIVE' }, { $set: { status: 'RETIRED', isOpen: null } }, { session: s });
+          const [made] = await TemplateVersion.create([{
+            _id: newId('tpl'), typeId: t._id, number: to, status: 'ACTIVE', isOpen: null,
+            features: merged.map((f, i) => ({ ...f, order: i + 1 })),
+            factors: live.factors, questions: live.questions,
+            makerId: maker, approvedBy: maker, approvedAt: new Date(),
+          }], { session: s });
+          await audit({ entity: 'templateVersion', entityId: made!._id, action: 'TEMPLATE_UPGRADED', after: { typeId: t._id, from: live.number, number: to, added, retyped }, actor: { userId: maker, role: null, accountId: null, label: 'Template upgrade' } }, { session });
+        });
+      } catch (e) {
+        if (isDuplicateKey(e)) { report.skipped.push({ type: t.name, reason: 'the template changed at the same time: run again' }); continue; }
+        throw e;
+      }
+    }
+    report.upgraded.push({ type: t.name, form: form.code, from: live.number, to, added, retyped });
   }
   return report;
 }

@@ -18,7 +18,10 @@ import { AppError } from '../../lib/errors.js';
 import { ProductVariant, defaultVariantFields, type VariantDoc } from './variant.model.js';
 
 export const MAX_VARIANTS = 10; // [TO CONFIRM] no limit is stated in the design
-export type FeatureValue = { value?: string | number | boolean | null; page?: number | null; notStated?: boolean; included?: boolean; asPrinted?: string | null; printedName?: string | null };
+/** Q163: how the brochure offers a feature: in the base policy, as an add-on for extra premium, or not at all. */
+export const FEATURE_COVERS = ['BUILT_IN', 'ADD_ON', 'NOT_COVERED'] as const;
+export type FeatureCover = (typeof FEATURE_COVERS)[number];
+export type FeatureValue = { value?: string | number | boolean | null; page?: number | null; notStated?: boolean; included?: boolean; asPrinted?: string | null; printedName?: string | null; cover?: FeatureCover | null };
 export interface CustomFeature { key?: string; name: string; origin?: 'ADVISOR' | 'AI_SUGGESTED' | 'SKYUP'; group?: string | null; dataType?: string }
 export interface VariantInput {
   name: string; coverType?: 'INDIVIDUAL' | 'FLOATER' | null; sumInsuredMin?: number | null; sumInsuredMax?: number | null;

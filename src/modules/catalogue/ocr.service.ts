@@ -28,6 +28,7 @@ const row = new Schema({
   found: { type: Boolean, default: false }, value: { type: String, default: null }, confidence: { type: Number, default: 0 }, page: { type: Number, default: null },
   decision: { type: String, enum: ['ACCEPT', 'EDIT', 'IGNORE', 'NOT_STATED', null], default: null }, editedValue: { type: String, default: null },
   quote: { type: String, default: null }, printedName: { type: String, default: null }, // the brochure's own words (Nov 2026)
+  cover: { type: String, enum: ['BUILT_IN', 'ADD_ON', 'NOT_COVERED', null], default: null }, // Q163: base, add-on or not covered
 }, { _id: false });
 /** Change #6: product details read (name, UIN, sum insured, entry ages, terms), variant names, and AI-suggested features. */
 const detailRow = new Schema({
@@ -127,9 +128,22 @@ const GENERIC = new Set(['cover', 'covers', 'coverage', 'treatment', 'treatments
 const ALIASES: Record<string, string[][]> = {
   'opd cover': [['outpatient'], ['opd']],
   'road ambulance': [['ambulance']],
+  // Health v2 (Q162)
+  'inpatient hospitalisation': [['inpatient']],
+  'organ donor expenses': [['donor']],
+  'modern treatments': [['advance', 'technology'], ['advanced', 'technology']],
+  'restoration of sum insured': [['reset', 'benefit'], ['automatic', 'recharge'], ['restore']],
+  'no claim bonus': [['cumulative', 'bonus'], ['ncb']],
+  'tele consultation': [['teleconsultation'], ['consultation']],
+  'compassionate visit': [['compassionate']],
+  'home care treatment': [['homecare'], ['home', 'care']],
   'newborn cover': [['newborn']],
   'domiciliary treatment': [['domiciliary']],
   'preexisting disease waiting period': [['preexisting', 'disease'], ['ped', 'waiting']],
+};
+/** Lines a feature must not be taken from unless they name it exactly (Health v2, Q162: "Air ambulance" is its own feature). */
+const AVOID: Record<string, RegExp> = {
+  'road ambulance': /(^|[^a-z])air\s*ambulance/,
 };
 /** Find each feature on the pages: the line naming it (or all its main words), value from the rest of that line or the next two. */
 /** Words too common to identify a feature on their own ("and", "for"…). */
@@ -152,6 +166,7 @@ export function matchFeatures(features: Feature[], pages: Page[]) {
         const exact = low.includes(name);
         const set = exact ? 0 : wordSets.findIndex((ws) => ws.length > 0 && ws.every((w) => w.test(low)));
         if (!exact && set < 0) return;
+        if (!exact && AVOID[name]?.test(low)) return;
         // Values come from the line as printed (normalised text is only for finding the feature: it is lower case).
         const orig = lines[i]!;
         const at = orig.toLowerCase().indexOf(f.name.toLowerCase());
@@ -565,7 +580,8 @@ export function decidedResult(j: Pick<JobDoc, 'rows' | 'details' | 'variants' | 
     if (!r.decision || r.decision === 'IGNORE') continue;
     // An edited value is the advisor's; an accepted one keeps the brochure's own words beside the value used for comparisons
     const words = r.decision === 'ACCEPT' ? { ...((r as { quote?: string | null }).quote ? { asPrinted: (r as { quote: string }).quote } : {}), ...((r as { printedName?: string | null }).printedName ? { printedName: (r as { printedName: string }).printedName } : {}) } : {};
-    data.features[r.key!] = r.decision === 'NOT_STATED' ? { notStated: true } : { value: typedValue(r.dataType ?? 'Text', val(r)), page: r.page ?? null, ...words };
+    const cover = (r as { cover?: string | null }).cover; // Q163: kept on Accept and Edit (the advisor changes it in the form)
+    data.features[r.key!] = r.decision === 'NOT_STATED' ? { notStated: true } : { value: typedValue(r.dataType ?? 'Text', val(r)), page: r.page ?? null, ...words, ...(cover ? { cover } : {}) };
   }
   const customFeatures: Array<{ key: string; name: string; origin: 'AI_SUGGESTED'; dataType: string }> = [];
   for (const r of j.suggestions ?? []) {
