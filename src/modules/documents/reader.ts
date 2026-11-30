@@ -8,6 +8,7 @@
 import { v1 } from '@google-cloud/documentai';
 import { env } from '../../config/env.js';
 import { parseFor, type Parsed } from './parsers.js';
+import { lockedPdfPageCount } from '../files/pdfSecurity.js';
 
 export const readerEnabled = () => env.DOCUMENT_READER !== 'none';
 
@@ -54,22 +55,32 @@ export async function ocrPages(bytes: Buffer, mimeType: string): Promise<{ text:
     if (parts.length > 1) {
       const read: Array<{ text: string; pages: OcrPage[] }> = new Array(parts.length);
       for (let i = 0; i < parts.length; i += 2) {
-        await Promise.all(parts.slice(i, i + 2).map(async (part, k) => { read[i + k] = await ocrOnce(part.bytes, mimeType); }));
+        await Promise.all(parts.slice(i, i + 2).map(async (part, k) => { read[i + k] = await ocrOnce(part.bytes, mimeType, part.pages); }));
       }
-      const pages = read.flatMap((r, i) => r.pages.map((pg) => ({ ...pg, number: parts[i]!.firstPage + pg.number - 1 })));
+      // A part cut out of the PDF numbers its pages from 1; a page range of the original keeps the original numbers
+      const pages = read.flatMap((r, i) => r.pages.map((pg, k) => ({ ...pg, number: parts[i]!.pages ? parts[i]!.pages![k] ?? parts[i]!.firstPage + k : parts[i]!.firstPage + pg.number - 1 })));
       return { text: read.map((r) => r.text).join('\n'), pages };
     }
   }
   return ocrOnce(bytes, mimeType);
 }
 
-/** A PDF as parts of at most `size` pages (one part when it is short, or when it cannot be opened: Google decides). */
-export async function splitPdf(bytes: Buffer, size: number): Promise<Array<{ firstPage: number; bytes: Buffer }>> {
+/**
+ * A PDF as parts of at most `size` pages (one part when it is short, or when it cannot be opened: Google decides).
+ * Q166: a PDF locked against changes cannot be cut into new files (its page content stays encrypted), so it is read
+ * as page ranges of the original file (`pages`, sent to Document AI as a page selector).
+ */
+export async function splitPdf(bytes: Buffer, size: number): Promise<Array<{ firstPage: number; bytes: Buffer; pages?: number[] }>> {
   const { PDFDocument } = await import('pdf-lib');
+  const ranges = (count: number) => Array.from({ length: Math.ceil(count / size) }, (_, i) => ({ firstPage: i * size + 1, bytes, pages: Array.from({ length: Math.min(size, count - i * size) }, (_x, k) => i * size + k + 1) }));
   let src: Awaited<ReturnType<typeof PDFDocument.load>>;
   let count: number;
-  try { src = await PDFDocument.load(bytes, { ignoreEncryption: true }); count = src.getPageCount(); } catch { return [{ firstPage: 1, bytes }]; }
+  try { src = await PDFDocument.load(bytes, { ignoreEncryption: true }); count = src.getPageCount(); } catch {
+    const locked = lockedPdfPageCount(bytes); // pages kept in encrypted object streams: pdf-lib cannot read them
+    return locked && locked > size ? ranges(locked) : [{ firstPage: 1, bytes }];
+  }
   if (count <= size) return [{ firstPage: 1, bytes }];
+  if (src.isEncrypted) return ranges(count);
   const parts: Array<{ firstPage: number; bytes: Buffer }> = [];
   for (let start = 0; start < count; start += size) {
     const out = await PDFDocument.create();
@@ -80,10 +91,10 @@ export async function splitPdf(bytes: Buffer, size: number): Promise<Array<{ fir
   return parts;
 }
 
-async function ocrOnce(bytes: Buffer, mimeType: string): Promise<{ text: string; pages: OcrPage[] }> {
+async function ocrOnce(bytes: Buffer, mimeType: string, onlyPages?: number[]): Promise<{ text: string; pages: OcrPage[] }> {
   const name = `projects/${env.DOCUMENT_AI_PROJECT_ID}/locations/${env.DOCUMENT_AI_LOCATION}/processors/${env.DOCUMENT_AI_PROCESSOR_ID}`;
   const [result] = await google().processDocument(
-    { name, rawDocument: { content: bytes.toString('base64'), mimeType }, skipHumanReview: true },
+    { name, rawDocument: { content: bytes.toString('base64'), mimeType }, skipHumanReview: true, ...(onlyPages ? { processOptions: { individualPageSelector: { pages: onlyPages } } } : {}) },
     { timeout: 120_000, maxRetries: 1 },
   );
   const doc = result.document;

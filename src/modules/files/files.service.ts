@@ -7,6 +7,7 @@ import type { AuthContext } from '../rbac/capabilities.js';
 import { IMAGE_PURPOSES, KYC_PURPOSES, StoredFile, type FileDoc, type FilePurpose } from './file.model.js';
 import { logger } from '../../lib/logger.js';
 import { cloudinaryStorage, localStorage, storage } from './storage.js';
+import { pdfLock } from './pdfSecurity.js';
 
 const backendOf = (name: string | null | undefined) => (name === 'cloudinary' ? cloudinaryStorage : localStorage);
 
@@ -45,12 +46,17 @@ export function detectType(b: Buffer): Detected | null {
   return null;
 }
 
-/** VAL-26: the file must open — complete structure, and a PDF must not be password-protected. */
+/**
+ * VAL-26: the file must open — complete structure, and a PDF must not need a password to open. A PDF locked only
+ * against changes (owner password; it opens without one, as many insurer brochures) is accepted (Q166); a lock that
+ * cannot be read is refused as before.
+ */
 export function opensCleanly(b: Buffer, type: Detected['type']): boolean {
   if (type === 'PDF') {
     const tail = b.subarray(Math.max(0, b.length - 2048)).toString('latin1');
     if (!tail.includes('%%EOF')) return false; // truncated or damaged
-    return !/\/Encrypt\b/.test(b.toString('latin1')); // password-protected
+    const lock = pdfLock(b);
+    return lock === 'none' || lock === 'open';
   }
   if (type === 'JPG') return b.length > 4 && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9;
   // PNG: must end with the IEND chunk
