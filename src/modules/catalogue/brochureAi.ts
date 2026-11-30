@@ -25,9 +25,9 @@ export const PRODUCT_FIELDS: AiField[] = [
   { key: 'uin', label: 'IRDAI product UIN', hint: 'like HDFHLIP21467V022021' },
   { key: 'launchDate', label: 'Launch / effective date', hint: 'YYYY-MM-DD; only a date the brochure gives as launch, effective or w.e.f. date' },
   { key: 'adultMin', label: 'Adult minimum entry age (years)' },
-  { key: 'adultMax', label: 'Adult maximum entry age (years)' },
-  { key: 'policyTerms', label: 'Policy terms in years', hint: 'comma separated, e.g. 1, 2, 3' },
-  { key: 'sumInsuredOptions', label: 'Sum insured options in rupees', hint: 'comma separated whole rupees, e.g. 300000, 500000, 1000000' },
+  { key: 'adultMax', label: 'Adult maximum entry age (years)', hint: 'null when the brochure says there is no maximum entry age' },
+  { key: 'policyTerms', label: 'Policy terms in years', hint: 'every term offered, comma separated, e.g. 1, 2, 3' },
+  { key: 'sumInsuredOptions', label: 'Sum insured options in rupees', hint: 'every option the plan offers, comma and space separated whole rupees, e.g. 500000, 750000, 1000000 for "5, 7.5, 10 Lacs"; not an amount that only applies to one benefit' },
   { key: 'gracePeriodDays', label: 'Grace period (days)' },
 ];
 
@@ -54,10 +54,17 @@ export function buildRequest(pages: Array<{ number: number; text: string }>, fea
     'You read Indian insurance product brochures and fill in product data. Use only what the brochure states; never guess.',
     'For each feature: give its value in the stated format, or null when the brochure does not mention it. A benefit listed as covered or included is "Yes"; one listed under exclusions or as not covered is "No".',
     'For durations, convert to the unit asked (e.g. "2 years" for a Months feature is 24). For amounts, give rupees (e.g. "Rs. 2 lakh" is 200000). For "up to sum insured" on an amount feature, give null and do not invent a number.',
-    'details: the product fields asked for, with null when not stated. variants: the plan or variant names the brochure offers (e.g. Silver, Gold, Plan A), not features. extraFeatures: up to 15 other benefits the brochure states that are not in the feature list, with a short value.',
+    'Prefer the plan summary or benefits table when the brochure has one: it gives each benefit with its own value in one row.',
+    'A value must be that benefit\'s own value. Never take a list or step number (the "3" of "3. Ambulance Assistance"), a page number, a heading or a table title, and never a number from a different benefit described nearby (e.g. "5 days" in a compassionate-visit sentence is not the post-hospitalisation period).',
+    'Co-payment, deductibles and limits: give only the one that applies to every claim. A co-pay or limit that applies to one benefit only (e.g. 10% co-pay on worldwide cover) is not the general co-payment: give null for the general one.',
+    'A discount, wellness reward or app service is not cover (discounts on pharmacy or diagnostics are not OPD cover). Expenses listed under exclusions or "what we will not pay" are "No" (childbirth excluded means Maternity cover "No").',
+    'Bonus: the % added per claim-free year and its maximum separately ("20% every year up to 100% of SI" is 20 for the bonus, 100 for the maximum).',
+    'Entry ages: when the brochure says there is no maximum entry age, give null for adultMax and "Yes" for details.noMaxEntryAge.',
+    'details: the product fields asked for, with null when not stated. variants: only plans or variants the brochure offers side by side as choices (e.g. columns Silver / Gold, Plan A / Plan B); never words of the product\'s own name ("Health Elite Plus" is one product, not variants "Elite" and "Plus"); an empty list when there is one plan. extraFeatures: up to 15 other benefits the brochure states that are not in the feature list, with a short value.',
     'page: the page number (from the === Page n === markers) where the value is stated.',
     'quote: the brochure\'s exact words for that feature\'s value, copied verbatim (max 200 characters), e.g. "Covered up to Sum Insured". printedName: the feature\'s name exactly as the brochure prints it, e.g. "In-Patient Treatment" for In-patient hospitalisation. Both null when the feature is not mentioned.',
     'cover: how the brochure offers the feature: "BUILT_IN" when it is part of the base policy (basic cover, in-built), "ADD_ON" when it is an optional or add-on cover bought for extra premium, "NOT_COVERED" when it is excluded or not available; null when the feature is not mentioned or this is not clear.',
+    'extraFeatures: only benefits that are not in the feature list or the product fields under another name ("In-patient Treatment" is in-patient hospitalisation, "Reset Benefit" is restoration, "Free Look Period" is a product field). Never headings, section titles, introductions, eligibility or policy-period text. Each with a real value.',
     'extraFeatures: name exactly as printed in the brochure, and value as the brochure\'s exact words (verbatim, max 200 characters). Only real benefits or coverages: no disclaimers, contact details, legal notes or sentence fragments.',
   ].join('\n');
   const ask = {

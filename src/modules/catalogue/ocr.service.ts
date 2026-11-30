@@ -29,6 +29,7 @@ const row = new Schema({
   decision: { type: String, enum: ['ACCEPT', 'EDIT', 'IGNORE', 'NOT_STATED', null], default: null }, editedValue: { type: String, default: null },
   quote: { type: String, default: null }, printedName: { type: String, default: null }, // the brochure's own words (Nov 2026)
   cover: { type: String, enum: ['BUILT_IN', 'ADD_ON', 'NOT_COVERED', null], default: null }, // Q163: base, add-on or not covered
+  check: { type: String, default: null }, // Q165: why the advisor should check this value (unusual for the feature)
 }, { _id: false });
 /** Change #6: product details read (name, UIN, sum insured, entry ages, terms), variant names, and AI-suggested features. */
 const detailRow = new Schema({
@@ -303,6 +304,15 @@ function run(jobId: string, templateId: string, bytes: Buffer, mime: string, ctx
           extra = { ...extra, details: merged.details as never, variants: merged.variants as never, suggestions: merged.suggestions as never };
         }
       }
+      // Q165: every value checked before anyone sees it: list numbers, headings and wrong units dropped or fixed,
+      // unusual values flagged; variant names from the product's own name and junk "other benefits" dropped.
+      {
+        const vet = await import('./brochureVet.js');
+        rows = vet.vetRows(rows as never) as unknown as typeof rows;
+        const productName = (extra.details as Array<{ key: string; value?: string | null }>).find((d) => d.key === 'name')?.value ?? null;
+        const known = [...(tpl?.features ?? []).map((f) => f.name), ...(rows as Array<{ printedName?: string | null }>).map((r) => r.printedName ?? ''), ...form.fields.map((f) => f.label)];
+        extra = { ...extra, variants: vet.vetVariants(extra.variants as never, productName) as never, suggestions: vet.vetSuggestions(extra.suggestions as never, known) as never };
+      }
       // Advisor readings: every value found is accepted at once (client requirement); the advisor checks and changes
       // them in the form. Values not found stay open. SkyUp's verified readings keep the review (P-23).
       if (job?.kind === 'ADVISOR') {
@@ -427,6 +437,12 @@ const mk = (key: string, label: string, value: string | null, confidence: number
 /** Rupees in Indian wording: "5 lakh" = 500000, "1 crore" = 10000000, "₹3,00,000" = 300000. */
 export function rupeesIn(text: string): number[] {
   const out: number[] = [];
+  // Q165: a list with one unit at its end ("5,7.5,10,15 … 300 Lacs") is a list of lakhs, not one number "57.5"
+  const grouped = /^\d{1,3}(?:,\d{2})*,\d{3}$|^\d{1,3}(?:,\d{3})+$/; // 5,00,000 or 500,000: one number
+  text = text.replace(/(\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?)+)\s*(lakhs?|lacs?|crores?|cr\b)/gi, (all, list: string, unit: string) => {
+    if (grouped.test(list.replace(/\s+/g, ''))) return all;
+    return list.split(/\s*,\s*/).map((x) => `${x} ${unit}`).join('; ');
+  });
   const re = /(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|l\b|crores?|cr\b)?/gi;
   for (const m of text.matchAll(re)) {
     const n = Number(m[1]!.replace(/,/g, ''));
