@@ -368,10 +368,17 @@ export const percent = () =>
     return n >= 0 && n <= 100 ? n : fail(ctx, 'VAL-11');
   });
 
-// FLD-31 IRDAI product UIN: uppercased letters and digits, CFG-105 length, no spaces.
+/**
+ * FLD-31 IRDAI product UIN, uppercased, without spaces, 3–60 characters (Q169). Current UINs are letters and digits
+ * (HDFHLIP21467V022021, IRDAN144RP0002V01201617); products filed before 2016 keep IRDA's older style with / - .
+ * (IRDA/NL-HLT/HDFC-ERGOGI/PT/V.I/124/13-14). It must start and end with a letter or digit. (The length used to be
+ * the licence-number setting CFG-105, which allowed 30: too short for the older style.)
+ */
+export const UIN_MIN = 3;
+export const UIN_MAX = 60;
+export const UIN_RE = /^[A-Z0-9](?:[A-Z0-9/.-]*[A-Z0-9])?$/;
 export const uin = () =>
   z.string({ invalid_type_error: 'VAL-37' }).transform((raw, ctx) => {
-    const v = raw.trim().toUpperCase();
-    const { min, max } = cfgRange('CFG-105');
-    return v.length >= min && v.length <= max && /^[A-Z0-9]+$/.test(v) ? v : fail(ctx, 'VAL-37');
+    const v = raw.trim().toUpperCase().replace(/\s+/g, '');
+    return v.length >= UIN_MIN && v.length <= UIN_MAX && UIN_RE.test(v) ? v : fail(ctx, 'VAL-37');
   });

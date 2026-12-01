@@ -430,11 +430,35 @@ export async function apply(ctx: AuthContext, jobId: string, req: Request) {
 import { Account } from '../accounts/account.model.js';
 import { allowsBrochureReading, effectiveStatus as subStatus } from '../accounts/subscription.js';
 import { assertVisibleType } from './private.service.js';
+import { UIN_MAX, UIN_MIN, UIN_RE } from '../../lib/fields.js';
 
 type Row = { key: string; label: string; value: string | null; confidence: number; page: number | null; decision: null; editedValue: null; quote?: string | null };
 const mk = (key: string, label: string, value: string | null, confidence: number, page: number | null): Row => ({ key, label, value, confidence: Math.round(confidence * 100) / 100, page, decision: null, editedValue: null });
 
 /** Rupees in Indian wording: "5 lakh" = 500000, "1 crore" = 10000000, "₹3,00,000" = 300000. */
+/**
+ * The UIN in a piece of brochure text (Q169), or null. Brochures print it after the product name or "UIN:", e.g.
+ * "UIN: Travel Insurance - IRDA/NL-HLT/HDFC-ERGOGI/PT/V.I/124/13-14. UID No. 2899." → IRDA/NL-HLT/HDFC-ERGOGI/PT/V.I/124/13-14.
+ * Current style first (HDFHLIP21467V022021, IRDAN144RP0002V01201617), then IRDA's older style (IRDA/… or IRDAI/…, spaces
+ * around the slashes closed up); `loose` (text known to be a UIN, as the AI's answer) also takes the code after "UIN",
+ * after the last " - ", or the whole text when it has the shape of a UIN (2427II). Never the product name.
+ */
+export function extractUin(text: string, loose = false): string | null {
+  const s = (text ?? '').toUpperCase().replace(/[\u2010-\u2015]/g, '-');
+  const ok = (v: string | undefined) => { const u = (v ?? '').replace(/\s+/g, ''); return u.length >= UIN_MIN && u.length <= UIN_MAX && UIN_RE.test(u) ? u : null; };
+  const modern = /\b([A-Z]{3,8}[A-Z0-9]{2,}V\d{5,8})\b/.exec(s);
+  if (modern) return modern[1]!;
+  const old = /\bIRDAI?\s*\/(?:\s*[A-Z0-9.-]+\s*\/)*\s*[A-Z0-9.-]*[A-Z0-9]/.exec(s);
+  if (old) return ok(old[0]);
+  const after = /\bUIN\b\s*(?:NO\.?|NUMBER)?\s*[:.-]?\s*([A-Z0-9][A-Z0-9/.-]*[A-Z0-9])/.exec(s); // a code with a digit (not a word)
+  if (!loose) return after && /\d/.test(after[1]!) ? ok(after[1]) : null;
+  if (after && /\d/.test(after[1]!)) return ok(after[1]);
+  // "Home Insurance (Revision) - Multi Year Policy - HDE-OT-P14-70-V02-13-14. UID No. 7428": the code after the last " - "
+  const tail = (s.includes(' - ') ? s.slice(s.lastIndexOf(' - ') + 3) : s).replace(/^\s*UIN\s*[:.-]?\s*/, '').trim();
+  const word = (tail.split(/\s+/)[0] ?? '').replace(/[.,;:]+$/, '');
+  return /\d/.test(word) ? ok(word) : null;
+}
+
 export function rupeesIn(text: string): number[] {
   const out: number[] = [];
   // Q165: a list with one unit at its end ("5,7.5,10,15 … 300 Lacs") is a list of lakhs, not one number "57.5"
@@ -467,7 +491,18 @@ export function launchDateOf(v: string): string | null {
 export function readDetails(pages: Page[], form?: ProductForm): Row[] {
   const rows: Row[] = [];
   const first = <T>(fn: (line: string, pg: Page) => T | null) => { for (const pg of pages) for (const line of pg.text.split(/\r?\n/)) { const v = fn(line, pg); if (v !== null) return { v, pg }; } return null; };
-  const uin = first((l) => /\b([A-Z]{3,8}[A-Z0-9]{2,}V\d{5,8})\b/.exec(l.toUpperCase())?.[1] ?? /\b(IRDAI\/[A-Z]+\/\d+\/[A-Z\d]+)\b/.exec(l.toUpperCase())?.[1] ?? null);
+  // Q169: current and older IRDA styles, never the product name. A UIN broken across lines ("…/HDFC-ERGOGI/P-" then
+  // "T/V.I/124/13-14") is joined first, and a "UIN:" line whose code is on the next line is read with that line.
+  const uin = (() => {
+    for (const pg of pages) {
+      const lines = pg.text.replace(/([/-])[ \t]*\r?\n[ \t]*(?=[A-Za-z0-9])/g, '$1').split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        const v = extractUin(lines[i]!) ?? (/\bUIN\b/i.test(lines[i]!) ? extractUin(`${lines[i]} ${lines[i + 1] ?? ''}`, true) : null);
+        if (v) return { v, pg };
+      }
+    }
+    return null;
+  })();
   if (uin) rows.push(mk('uin', 'IRDAI product UIN', uin.v, uin.pg.confidence, uin.pg.number));
   // Nov 2026: the launch date, when the brochure prints one ("launched on", "effective from", "w.e.f.")
   for (const pg of pages) {
@@ -580,7 +615,7 @@ export function decidedResult(j: Pick<JobDoc, 'rows' | 'details' | 'variants' | 
     if (!taken(r)) continue;
     const v = val(r);
     if (r.key === 'name') data.name = v;
-    else if (r.key === 'uin') data.uin = v.toUpperCase().replace(/\s+/g, '');
+    else if (r.key === 'uin') data.uin = extractUin(v, true) ?? v.toUpperCase().replace(/\s+/g, ''); // Q169
     else if (r.key === 'adultMin' || r.key === 'adultMax') { const n = nums(v)[0]; if (n !== undefined) data[r.key] = n; }
     else if (r.key === 'policyTerms') data.policyTerms = nums(v).filter((n) => Number.isInteger(n));
     else if (r.key === 'sumInsuredOptions') data.sumInsured = { options: rupeesIn(v).length ? rupeesIn(v) : nums(v.replace(/,/g, '')) };

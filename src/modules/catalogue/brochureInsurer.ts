@@ -32,7 +32,7 @@ async function prefixMap(): Promise<Map<string, Set<string>>> {
   const map = new Map<string, Set<string>>();
   for (const p of prods) {
     const u = String(uinOf.get(p.publishedVersionId) ?? '').toUpperCase();
-    if (!/^[A-Z]{3}/.test(u)) continue;
+    if (!/^[A-Z]{3}/.test(u) || /^IRDA/.test(u)) continue; // Q169: "IRDA…" UINs (older style, SBI's IRDAN…) name no insurer
     const k = u.slice(0, 3);
     if (!map.has(k)) map.set(k, new Set());
     map.get(k)!.add(p.insurerId);

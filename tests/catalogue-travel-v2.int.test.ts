@@ -126,3 +126,17 @@ describe('upgrade of a live Travel template from before (catalogue:upgrade-templ
     expect((await upgradeCategoryTemplates({ apply: true, forms: ['TRAVEL'] })).skipped).toEqual([{ type: 'Travel', reason: 'already up to date' }]);
   });
 });
+
+describe('older-style UIN (Q169)', () => {
+  it('HDFC ERGO Travel publishes with IRDA/NL-HLT/HDFC-ERGOGI/P-T/V.I/124/13-14; the same UIN again is caught as a duplicate', async () => {
+    const w = await world();
+    const hdfc = { ...TATA, uin: 'irda/nl-hlt/hdfc-ergogi/p-t/v.i/124/13-14', name: 'Travel Insurance', adultMax: 70 };
+    const ok = await w.A.post('/my-products', { insurerId: w.insurerId, typeId: w.types.Travel, code: 'HDFC-TRAVEL', data: { ...hdfc, details: TATA_DETAILS } });
+    expect(ok.body.error ?? null).toBeNull();
+    expect(ok.body.data.publishedVersion.entered.uin).toBe('IRDA/NL-HLT/HDFC-ERGOGI/P-T/V.I/124/13-14');
+    const again = await w.A.post('/my-products', { insurerId: w.insurerId, typeId: w.types.Travel, code: 'HDFC-TRAVEL-2', data: { ...hdfc, uin: 'IRDA/NL-HLT/HDFC-ERGOGI/P-T/V.I/124/13-14', details: TATA_DETAILS } });
+    expect(fieldIds(again)).toEqual({ 'data.uin': 'CAT-53' });
+    const glued = await w.A.post('/my-products', { insurerId: w.insurerId, typeId: w.types.Travel, code: 'HDFC-TRAVEL-3', data: { ...hdfc, uin: 'Travel Insurance, IRDA/NL', details: TATA_DETAILS } });
+    expect(fieldIds(glued)).toEqual({ 'data.uin': 'VAL-37' });
+  });
+});
