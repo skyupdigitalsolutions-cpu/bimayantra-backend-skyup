@@ -52,6 +52,11 @@ export interface ProductForm {
    * no options or range. Products of such a form may be published without one; quotations then take any amount.
    */
   sumInsuredOptional?: boolean;
+  /**
+   * Travel v2 (Q168): cover is measured in trip days (longest trip, multi-trip lengths), not policy years, so
+   * products of such a form may be published without policy terms; quotations then take the term typed in.
+   */
+  policyTermsOptional?: boolean;
 }
 
 const STD_MISSING = { sumInsured: 'sum insured options or range', policyTerms: 'policy term options', adultEntryAge: 'adult entry ages' };
@@ -166,23 +171,35 @@ const FORMS: Record<ProductFormCode, ProductForm> = {
     sections: ['Cover', 'Vehicle', 'Discounts', 'Add-ons available', 'Network'],
     fields: MOTOR_COMMON('two-wheeler'),
   },
+  // Travel v2 (Nov 2026, OPEN-QUESTIONS Q168): fields common to the Niva Bupa TravelAssure, HDFC ERGO Travel,
+  // ICICI Lombard TripSecure+ and Tata AIG International Plus brochures. Keys and option words of v1 are kept
+  // (the four cover Yes/No fields stay so saved products remain valid; the features say the amounts).
   TRAVEL: {
-    code: 'TRAVEL', label: 'Travel', entryAges: 'ADULT_CHILD', variantCoverTypes: true,
+    code: 'TRAVEL', label: 'Travel', entryAges: 'ADULT_CHILD', variantCoverTypes: true, policyTermsOptional: true,
     labels: { sumInsured: 'Sum insured', policyTerms: 'Policy terms (years)', adultEntryAge: 'Traveller entry age' },
     missing: STD_MISSING,
-    sections: ['Trip', 'Cover'],
+    sections: ['Trip', 'Eligibility', 'Cover', 'Terms'],
     fields: [
-      { key: 'tripTypes', label: 'Trip types', type: 'CHOICES', section: 'Trip', required: true, options: ['Single trip', 'Annual multi-trip', 'Student', 'Domestic'] },
+      { key: 'tripTypes', label: 'Trip types', type: 'CHOICES', section: 'Trip', required: true, options: ['Single trip', 'Annual multi-trip', 'Student', 'Domestic', 'Senior citizen'] },
+      { key: 'tripPurposes', label: 'Trip purposes covered', type: 'CHOICES', section: 'Trip', options: ['Holiday', 'Business', 'Study', 'Employment', 'Honeymoon', 'Cruise', 'Adventure sports'] },
       { key: 'regions', label: 'Regions covered', type: 'CHOICES', section: 'Trip', required: true, options: ['Worldwide', 'Worldwide excluding USA and Canada', 'Asia', 'Schengen', 'India (domestic)'] },
-      { key: 'maxTripDays', label: 'Longest trip', type: 'DAYS', section: 'Trip', required: true, min: 1, max: 3650 },
-      { key: 'maxTravellers', label: 'Most travellers on one policy', type: 'NUMBER', section: 'Trip', min: 1, max: 50 },
+      { key: 'maxTripDays', label: 'Longest trip', type: 'DAYS', section: 'Trip', required: true, min: 1, max: 3650, help: 'e.g. 360 days for a single trip' },
+      { key: 'amtTripDays', label: 'Annual multi-trip: longest trip options (days)', type: 'NUMBER_LIST', section: 'Trip', min: 1, max: 365, help: 'e.g. 30, 45, 60, 90, 120, 150, 180' },
+      { key: 'maxTravellers', label: 'Most travellers on one policy', type: 'NUMBER', section: 'Eligibility', min: 1, max: 50 },
+      { key: 'familyCover', label: 'Family cover', type: 'TEXT', section: 'Eligibility', help: 'e.g. Self, spouse and up to 2 children; children from 3 months' },
+      { key: 'seniorPlans', label: 'Senior traveller plans', type: 'TEXT', section: 'Eligibility', help: 'e.g. Senior plans for 71–80 and 81 onwards' },
+      { key: 'whoCanBuy', label: 'Who can buy', type: 'TEXT', section: 'Eligibility', help: 'e.g. Indian residents; foreign nationals paid in INR' },
+      { key: 'preMedicalCheckup', label: 'Medical check-up', type: 'TEXT', section: 'Eligibility', help: 'e.g. Health report if there is an adverse medical history' },
       { key: 'currency', label: 'Sum insured currency', type: 'CHOICE', section: 'Cover', options: ['INR', 'USD', 'EUR'] },
       { key: 'medicalCover', label: 'Emergency medical cover', type: 'YES_NO', section: 'Cover' },
       { key: 'baggageCover', label: 'Baggage loss / delay cover', type: 'YES_NO', section: 'Cover' },
       { key: 'tripCancellation', label: 'Trip cancellation cover', type: 'YES_NO', section: 'Cover' },
       { key: 'adventureSports', label: 'Adventure sports covered', type: 'YES_NO', section: 'Cover' },
+      { key: 'freeLookDays', label: 'Free-look period', type: 'DAYS', section: 'Terms', min: 0, max: 60 },
+      { key: 'cancellationRefund', label: 'Refund on cancellation', type: 'TEXT', section: 'Terms', help: 'e.g. No refund once the journey has started' },
     ],
   },
+
   PERSONAL_ACCIDENT: {
     code: 'PERSONAL_ACCIDENT', label: 'Personal accident', entryAges: 'ADULT_CHILD', variantCoverTypes: true,
     labels: STD_LABELS, missing: STD_MISSING,
@@ -254,7 +271,7 @@ export const formOfType = (t: { productForm?: string | null; name?: string | nul
 
 /** What the + Product screens need to draw the category's form. */
 export const formView = (f: ProductForm) => ({
-  code: f.code, label: f.label, entryAges: f.entryAges, variantCoverTypes: f.variantCoverTypes, sumInsuredOptional: !!f.sumInsuredOptional, labels: f.labels, sections: f.sections,
+  code: f.code, label: f.label, entryAges: f.entryAges, variantCoverTypes: f.variantCoverTypes, sumInsuredOptional: !!f.sumInsuredOptional, policyTermsOptional: !!f.policyTermsOptional, labels: f.labels, sections: f.sections,
   fields: f.fields.map((x) => ({ key: x.key, label: x.label, type: x.type, section: x.section, required: !!x.required, options: x.options ? [...x.options] : null, min: x.min ?? null, max: x.max ?? null, help: x.help ?? null })),
 });
 export const formList = () => PRODUCT_FORMS.map((c) => ({ code: c, label: FORMS[c].label, fieldCount: FORMS[c].fields.length }));

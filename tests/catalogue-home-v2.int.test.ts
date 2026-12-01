@@ -145,7 +145,7 @@ describe('upgrade of a live Home template from before (catalogue:upgrade-templat
     expect(by.alternate_accommodation!.dataType).toBe('Text');
     expect(v2!.questions.map((q) => q.key)).toEqual(['cover_for']);
     expect((await upgradeCategoryTemplates({ apply: true, forms: ['HOME'] })).skipped).toEqual([{ type: 'Home', reason: 'already up to date' }]);
-    // the default run covers Health and Home
-    expect((await upgradeCategoryTemplates({ apply: false })).skipped.map((s) => s.type).sort()).toEqual(['Health', 'Home']);
+    // the default run covers Health, Home and Travel
+    expect((await upgradeCategoryTemplates({ apply: false })).skipped.map((s) => s.type).sort()).toEqual(['Health', 'Home', 'Travel']);
   });
 });

@@ -42,7 +42,9 @@ const TERMS: Record<Family, Terms> = {
     weak: ['nominee', 'bonus', 'maturity', 'policyholder', 'tax benefit'],
   },
   TRAVEL: {
-    strong: ['trip cancellation', 'overseas', 'baggage', 'passport', 'flight delay', 'schengen', '\\bvisa\\b', 'travel insurance', 'abroad', 'trip (?:delay|curtailment|interruption)', 'emergency evacuation', 'hijack'],
+    strong: ['trip cancellation', 'overseas', 'baggage', 'passport', 'flight delay', 'schengen', '\\bvisa\\b', 'travel insurance', 'abroad', 'trip (?:delay|curtailment|interruption)', 'emergency evacuation', 'hijack',
+      // Travel v2 (Q168): words only travel policies use (travel brochures are full of medical words too)
+      'repatriation', 'missed (?:flight|connection)', 'common carrier', 'bounced (?:hotel|airline|booking)', 'single trip', 'multi[- ]trip', '\\b(?:usd|us ?\\$)', 'international driving licen[cs]e', 'travel(?:l)?ers?\\b'],
     weak: ['travel', 'trip', 'journey', 'airline'],
   },
   PERSONAL_ACCIDENT: {

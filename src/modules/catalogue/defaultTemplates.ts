@@ -149,19 +149,59 @@ export const DEFAULT_TEMPLATES: Partial<Record<ProductFormCode, DefaultTemplate>
   },
   MOTOR_CAR: MOTOR(['Up to 1000 cc', '1001 to 1500 cc', 'Above 1500 cc']),
   MOTOR_TWO_WHEELER: MOTOR(['Up to 75 cc', '76 to 150 cc', '151 to 350 cc', 'Above 350 cc']),
+  // Travel v2 (Nov 2026, OPEN-QUESTIONS Q168): features from the Niva Bupa TravelAssure, HDFC ERGO Travel, ICICI
+  // Lombard TripSecure+ and Tata AIG International Plus brochures, and the student items from Care Student Explore.
+  // Amounts are in USD and nearly every benefit has its own deductible or waiting hours, so they are Text
+  // ("USD 1,000, deductible USD 100"; "after 6 hours: USD 100").
   TRAVEL: {
     features: [
-      { key: 'medical_emergency', name: 'Emergency medical expenses', group: 'Coverage', dataType: 'Amount in ₹', requiredToPublish: true },
-      yes('evacuation', 'Medical evacuation', 'Coverage'),
-      { key: 'baggage_loss', name: 'Checked baggage loss', group: 'Coverage', dataType: 'Amount in ₹' },
-      { key: 'baggage_delay', name: 'Baggage delay', group: 'Coverage', dataType: 'Amount in ₹' },
-      { key: 'passport_loss', name: 'Loss of passport', group: 'Coverage', dataType: 'Amount in ₹' },
-      yes('trip_cancellation', 'Trip cancellation', 'Coverage'),
-      yes('flight_delay', 'Flight delay', 'Coverage'),
-      { key: 'personal_liability', name: 'Personal liability', group: 'Coverage', dataType: 'Amount in ₹' },
-      { key: 'deductible', name: 'Deductible per claim', group: 'Limits and sub-limits', dataType: 'Amount in ₹' },
-      yes('ped_covered', 'Pre-existing diseases covered (emergencies)', 'Benefits'),
-      { key: 'exclusions', name: 'Main exclusions', group: 'Exclusions', dataType: 'Text' },
+      // Medical and accident
+      { key: 'medical_emergency', name: 'Emergency medical expenses', group: 'Coverage', dataType: 'Text', requiredToPublish: true, help: 'e.g. USD 100,000, deductible USD 100' },
+      { key: 'outpatient', name: 'Out-patient treatment', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 5,000, deductible USD 100' },
+      { key: 'evacuation', name: 'Medical evacuation', group: 'Coverage', dataType: 'Text', requiredToPublish: true, help: 'e.g. Up to the medical sum insured' },
+      { key: 'repatriation', name: 'Repatriation of remains', group: 'Coverage', dataType: 'Text', requiredToPublish: true, help: 'e.g. 25% of the medical sum insured' },
+      { key: 'dental', name: 'Emergency dental treatment', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 500, deductible USD 50' },
+      { key: 'ped_covered', name: 'Pre-existing diseases in emergencies', group: 'Coverage', dataType: 'Text', help: 'e.g. Life-threatening conditions, up to USD 10,000' },
+      { key: 'hospital_cash', name: 'Hospital daily cash', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 75 a day, up to 10 days' },
+      { key: 'road_ambulance', name: 'Road ambulance', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 1,000' },
+      { key: 'compassionate_visit', name: 'Compassionate visit', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 2,500 for a family member to visit' },
+      { key: 'personal_accident', name: 'Personal accident (overseas)', group: 'Coverage', dataType: 'Text', requiredToPublish: true, help: 'e.g. Death and disablement USD 25,000' },
+      { key: 'common_carrier', name: 'Accidental death in a common carrier', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 5,000' },
+      { key: 'adventure_sports', name: 'Adventure sports', group: 'Coverage', dataType: 'Text', help: 'e.g. Add-on, up to USD 500,000' },
+      // Baggage and documents
+      { key: 'baggage_loss', name: 'Checked baggage loss', group: 'Coverage', dataType: 'Text', requiredToPublish: true, help: 'e.g. USD 1,000; 50% per bag, 10% per item' },
+      { key: 'baggage_delay', name: 'Baggage delay', group: 'Coverage', dataType: 'Text', requiredToPublish: true, help: 'e.g. After 6 hours: USD 100' },
+      { key: 'passport_loss', name: 'Loss of passport / driving licence', group: 'Coverage', dataType: 'Text', requiredToPublish: true, help: 'e.g. USD 250, deductible USD 25' },
+      { key: 'electronics_loss', name: 'Laptop, phone and electronics', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 500' },
+      { key: 'card_fraud', name: 'Card fraud', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 250 per occurrence, USD 500 in all' },
+      // Trip
+      { key: 'trip_cancellation', name: 'Trip cancellation', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 500, deductible USD 50' },
+      { key: 'trip_curtailment', name: 'Trip interruption / curtailment', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 1,000' },
+      { key: 'flight_delay', name: 'Flight delay', group: 'Coverage', dataType: 'Text', requiredToPublish: true, help: 'e.g. After 4 hours: USD 50' },
+      { key: 'flight_cancellation', name: 'Flight cancellation', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 150' },
+      { key: 'missed_connection', name: 'Missed connection', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 500' },
+      { key: 'hijack', name: 'Hijack allowance', group: 'Coverage', dataType: 'Text', requiredToPublish: true, help: 'e.g. USD 75 per 12 hours, up to 10 days' },
+      { key: 'stay_extension', name: 'Hotel / stay extension', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 250 a day, up to 10 days' },
+      { key: 'bounced_booking', name: 'Bounced booking', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 750' },
+      { key: 'visa_rejection', name: 'Visa rejection', group: 'Coverage', dataType: 'Text' },
+      { key: 'emergency_cash', name: 'Emergency cash', group: 'Coverage', dataType: 'Text', help: 'e.g. USD 1,000' },
+      // Other
+      { key: 'personal_liability', name: 'Personal liability', group: 'Coverage', dataType: 'Text', requiredToPublish: true, help: 'e.g. USD 100,000, deductible USD 200' },
+      { key: 'home_burglary', name: 'Home burglary while away', group: 'Coverage', dataType: 'Text', help: 'e.g. ₹1,00,000, deductible ₹5,000' },
+      { key: 'cruise', name: 'Cruise cover', group: 'Coverage', dataType: 'Text' },
+      { key: 'auto_extension', name: 'Automatic policy extension', group: 'Benefits', dataType: 'Text', help: 'e.g. 7 or 15 days if the return is delayed' },
+      { key: 'deductible', name: 'Deductible', group: 'Limits and sub-limits', dataType: 'Text', help: 'e.g. USD 100 per claim, or per benefit' },
+      { key: 'medical_sublimits', name: 'Medical sub-limits (room, ICU, surgery)', group: 'Limits and sub-limits', dataType: 'Text', help: 'e.g. Room USD 1,500 a day up to 30 days; ICU USD 3,000 a day up to 7 days' },
+      // Student plans
+      yes('university_requirements', 'Meets university requirements', 'Other'),
+      { key: 'coinsurance', name: 'Coinsurance (in / out of network)', group: 'Other', dataType: 'Text', help: 'e.g. 90% in network, 60% out of network' },
+      { key: 'out_of_pocket_max', name: 'Out-of-pocket maximum', group: 'Other', dataType: 'Text', help: 'e.g. USD 6,350 a year in network' },
+      { key: 'sponsor_protection', name: 'Sponsor protection', group: 'Other', dataType: 'Text', help: 'e.g. USD 15,000' },
+      { key: 'study_interruption', name: 'Study interruption', group: 'Other', dataType: 'Text', help: 'e.g. USD 10,000' },
+      { key: 'bail_bond', name: 'Bail bond', group: 'Other', dataType: 'Text', help: 'e.g. USD 5,000' },
+      { key: 'university_insolvency', name: 'University insolvency', group: 'Other', dataType: 'Text', help: 'e.g. USD 7,500' },
+      // Exclusions
+      { key: 'exclusions', name: 'Main exclusions', group: 'Exclusions', dataType: 'Text', requiredToPublish: true },
     ],
     factors: [
       { key: 'eldest_age', name: 'Age of the eldest traveller', kind: 'BAND', source: 'Age of the eldest insured person', bands: [{ from: 0, to: 40 }, { from: 41, to: 60 }, { from: 61, to: 70 }, { from: 71, to: 99 }] },
@@ -282,6 +322,10 @@ export async function seedCategoryTemplates(opts: { apply: boolean; makerId?: st
 const RETYPED: Partial<Record<ProductFormCode, Record<string, DataType>>> = {
   HEALTH: { ambulance: 'Amount in ₹', restoration: 'Yes/No' },
   HOME: { contents_limit: 'Amount in ₹', jewellery_limit: 'Amount in ₹', alternate_accommodation: 'Yes/No' }, // Q167
+  TRAVEL: { // Q168: amounts are in USD with their own deductibles
+    medical_emergency: 'Amount in ₹', evacuation: 'Yes/No', baggage_loss: 'Amount in ₹', baggage_delay: 'Amount in ₹', passport_loss: 'Amount in ₹',
+    trip_cancellation: 'Yes/No', flight_delay: 'Yes/No', personal_liability: 'Amount in ₹', deductible: 'Amount in ₹', ped_covered: 'Yes/No',
+  },
 };
 
 type TplFeature = { key: string; name: string; group: Group; dataType: DataType; requiredToPublish: boolean; help: string | null };
@@ -297,7 +341,7 @@ type TplFeature = { key: string; name: string; group: Group; dataType: DataType;
  * were built on until their next edit (AC-P21-1); published versions are never changed.
  */
 export async function upgradeCategoryTemplates(opts: { apply: boolean; forms?: ProductFormCode[]; makerId?: string }) {
-  const forms = opts.forms ?? ['HEALTH', 'HOME'];
+  const forms = opts.forms ?? ['HEALTH', 'HOME', 'TRAVEL'];
   const report: { apply: boolean; upgraded: Array<{ type: string; form: string; from: number; to: number; added: string[]; retyped: string[] }>; skipped: Array<{ type: string; reason: string }> } = { apply: opts.apply, upgraded: [], skipped: [] };
   const types = await InsuranceType.find({ ownerAccountId: null }, { name: 1, productForm: 1 }).sort({ name: 1 }).lean<Array<{ _id: string; name: string; productForm?: string | null }>>();
   for (const t of types) {

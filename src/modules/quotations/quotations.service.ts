@@ -128,7 +128,8 @@ function check(ctx: AuthContext, c: Ctx, i: Inputs, upTo: number): Problem[] {
       p.push({ field: 'sumInsured', messageId: 'QT-46', params: { variant: c.variant.name, min: c.variant.sumInsuredMin ?? 0, max: c.variant.sumInsuredMax ?? 0 } });
     }
     if (!i.policyTerm) p.push({ field: 'policyTerm', messageId: 'GEN-01', params: { 'Field label': 'Policy term' } });
-    else if (!(c.data.policyTerms ?? []).includes(i.policyTerm)) p.push({ field: 'policyTerm', messageId: 'VAL-22' });
+    // Q168: a product with no policy terms (Travel: cover is in trip days) takes the term typed in
+    else if ((c.data.policyTerms ?? []).length && !(c.data.policyTerms ?? []).includes(i.policyTerm)) p.push({ field: 'policyTerm', messageId: 'VAL-22' });
     if (!i.startDate) p.push({ field: 'startDate', messageId: 'GEN-01', params: { 'Field label': 'Planned start date' } });
     else if (i.startDate < today) p.push({ field: 'startDate', messageId: 'VAL-07' });
     for (const qn of c.tpl?.questions ?? []) {
