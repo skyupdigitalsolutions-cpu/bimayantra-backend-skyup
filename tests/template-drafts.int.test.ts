@@ -64,4 +64,17 @@ describe('open template drafts (Q171)', () => {
     expect(await discardTemplateDraft({ type: 'Health', apply: true })).toMatchObject({ discarded: null, reason: 'Health has no open template draft' });
     expect(await discardTemplateDraft({ type: 'Pet insurance', apply: true })).toMatchObject({ discarded: null, reason: 'No SkyUp type named "Pet insurance"' });
   });
+
+  it('a draft saved by older code without factors or questions is listed and discarded (server report, Dec 2026)', async () => {
+    await ensureStartingTypes();
+    const typeId = (await InsuranceType.findOne({ ownerAccountId: null, name: 'Health' }).lean<{ _id: string }>())!._id;
+    await TemplateVersion.create({ typeId, number: 1, status: 'ACTIVE', isOpen: null, features: [f('room_rent', 'Room rent limit', 'Limits and sub-limits', 'Text', 1, true)], factors: [], questions: [], makerId: 'system:seed' });
+    // written straight to the collection, as older code left it: no factors, no questions
+    await TemplateVersion.collection.insertOne({ _id: 'tpl_old_draft' as never, typeId, number: 2, status: 'DRAFT', isOpen: true, makerId: 'usr_admin1', createdAt: new Date('2026-10-01T10:00:00Z'),
+      features: [f('room_rent', 'Room rent limit', 'Limits and sub-limits', 'Text', 1, true), f('wellness', 'Wellness programme', 'Benefits', 'Text', 2)] });
+    expect((await openTemplateDrafts())[0]).toMatchObject({ type: 'Health', features: 2, factors: 0, questions: 0, changes: { added: ['wellness'], removed: [], changed: [] } });
+    expect((await discardTemplateDraft({ type: 'Health', apply: true })).discarded).toMatchObject({ id: 'tpl_old_draft' });
+    expect((await AuditLog.findOne({ entityId: 'tpl_old_draft', action: 'TEMPLATE_DRAFT_DISCARDED' }).lean<{ before: { factors: unknown[] } }>())!.before.factors).toEqual([]);
+    expect((await upgradeCategoryTemplates({ apply: true, forms: ['HEALTH'] })).upgraded[0]).toMatchObject({ type: 'Health', from: 1 });
+  });
 });

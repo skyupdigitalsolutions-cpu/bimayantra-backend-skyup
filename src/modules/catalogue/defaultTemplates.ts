@@ -447,12 +447,14 @@ export async function openTemplateDrafts() {
   for (const t of types) {
     const d = await TemplateVersion.findOne({ typeId: t._id, isOpen: true }).lean<TemplateDoc & { updatedAt?: Date }>();
     if (!d) continue;
-    const live = await TemplateVersion.findOne({ typeId: t._id, status: 'ACTIVE' }, { number: 1, features: 1 }).lean<{ number: number; features: DraftFeature[] }>();
+    const live = await TemplateVersion.findOne({ typeId: t._id, status: 'ACTIVE' }, { number: 1, features: 1 }).lean<{ number: number; features?: DraftFeature[] }>();
+    // drafts saved by older code can lack a list (no factors, no questions): read as empty
+    const features = (d.features ?? []) as DraftFeature[];
     out.push({
       type: t.name, draft: { id: d._id, number: d.number, status: d.status, startedBy: d.makerId, startedAt: d.createdAt, lastSaved: d.updatedAt ?? null, rejectReason: d.rejectReason ?? null },
-      live: live ? { number: live.number, features: live.features.length } : null,
-      features: d.features.length, factors: d.factors.length, questions: d.questions.length,
-      changes: live ? draftChanges(d.features as DraftFeature[], live.features) : null,
+      live: live ? { number: live.number, features: (live.features ?? []).length } : null,
+      features: features.length, factors: (d.factors ?? []).length, questions: (d.questions ?? []).length,
+      changes: live ? draftChanges(features, live.features ?? []) : null,
     });
   }
   return out;
@@ -474,7 +476,7 @@ export async function discardTemplateDraft(opts: { type: string; apply: boolean;
     await withTx(async (session) => {
       const gone = await TemplateVersion.deleteOne({ _id: d._id, isOpen: true, status: { $in: ['DRAFT', 'PENDING_APPROVAL'] } }, { session: session ?? undefined });
       if (gone.deletedCount !== 1) throw new Error('The draft changed while it was being discarded: run again');
-      await audit({ entity: 'templateVersion', entityId: d._id, action: 'TEMPLATE_DRAFT_DISCARDED', before: { typeId: t._id, number: d.number, status: d.status, makerId: d.makerId, createdAt: d.createdAt, features: d.features, factors: d.factors, questions: d.questions }, actor: { userId: actor, role: null, accountId: null, label: 'Template drafts script' } }, { session });
+      await audit({ entity: 'templateVersion', entityId: d._id, action: 'TEMPLATE_DRAFT_DISCARDED', before: { typeId: t._id, number: d.number, status: d.status, makerId: d.makerId, createdAt: d.createdAt, features: d.features ?? [], factors: d.factors ?? [], questions: d.questions ?? [] }, actor: { userId: actor, role: null, accountId: null, label: 'Template drafts script' } }, { session });
     });
   }
   return { apply: opts.apply, discarded: summary, reason: null };
