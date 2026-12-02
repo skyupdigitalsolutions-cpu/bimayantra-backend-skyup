@@ -424,3 +424,58 @@ export async function upgradeCategoryTemplates(opts: { apply: boolean; forms?: P
   }
   return report;
 }
+type DraftFeature = { key: string; name: string; group: string; dataType: string; requiredToPublish?: boolean | null };
+/** What an open draft changes against the live template: features added, removed, or with another name, group, type or flag. */
+function draftChanges(draft: DraftFeature[], live: DraftFeature[]) {
+  const was = new Map(live.map((f) => [f.key, f]));
+  const now = new Map(draft.map((f) => [f.key, f]));
+  const changed: string[] = [];
+  for (const f of draft) {
+    const l = was.get(f.key);
+    if (l && (l.name !== f.name || l.group !== f.group || l.dataType !== f.dataType || !!l.requiredToPublish !== !!f.requiredToPublish)) changed.push(f.key);
+  }
+  return { added: draft.filter((f) => !was.has(f.key)).map((f) => f.key), removed: live.filter((f) => !now.has(f.key)).map((f) => f.key), changed };
+}
+
+/**
+ * Q171: the open feature-template drafts of SkyUp types. The admin panel has no screen for them, and an open draft
+ * stops the template upgrade for its type. For each: who started it, when, and what it changes against the live version.
+ */
+export async function openTemplateDrafts() {
+  const types = await InsuranceType.find({ ownerAccountId: null }, { name: 1 }).sort({ name: 1 }).lean<Array<{ _id: string; name: string }>>();
+  const out = [];
+  for (const t of types) {
+    const d = await TemplateVersion.findOne({ typeId: t._id, isOpen: true }).lean<TemplateDoc & { updatedAt?: Date }>();
+    if (!d) continue;
+    const live = await TemplateVersion.findOne({ typeId: t._id, status: 'ACTIVE' }, { number: 1, features: 1 }).lean<{ number: number; features: DraftFeature[] }>();
+    out.push({
+      type: t.name, draft: { id: d._id, number: d.number, status: d.status, startedBy: d.makerId, startedAt: d.createdAt, lastSaved: d.updatedAt ?? null, rejectReason: d.rejectReason ?? null },
+      live: live ? { number: live.number, features: live.features.length } : null,
+      features: d.features.length, factors: d.factors.length, questions: d.questions.length,
+      changes: live ? draftChanges(d.features as DraftFeature[], live.features) : null,
+    });
+  }
+  return out;
+}
+
+/**
+ * Q171: discard the open feature-template draft of one SkyUp type (dry run unless `apply`). The draft is deleted; the
+ * whole draft (features, factors, questions) is kept in the audit log (TEMPLATE_DRAFT_DISCARDED), so it can be
+ * looked up later. The live version is not touched.
+ */
+export async function discardTemplateDraft(opts: { type: string; apply: boolean; actorId?: string }) {
+  const t = await InsuranceType.findOne({ ownerAccountId: null, name: new RegExp(`^${opts.type.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }, { name: 1 }).lean<{ _id: string; name: string }>();
+  if (!t) return { apply: opts.apply, discarded: null, reason: `No SkyUp type named "${opts.type}"` };
+  const d = await TemplateVersion.findOne({ typeId: t._id, isOpen: true, status: { $in: ['DRAFT', 'PENDING_APPROVAL'] } }).lean<TemplateDoc>();
+  if (!d) return { apply: opts.apply, discarded: null, reason: `${t.name} has no open template draft` };
+  const summary = { type: t.name, id: d._id, number: d.number, status: d.status, startedBy: d.makerId, startedAt: d.createdAt };
+  if (opts.apply) {
+    const actor = opts.actorId ?? 'system:template-drafts';
+    await withTx(async (session) => {
+      const gone = await TemplateVersion.deleteOne({ _id: d._id, isOpen: true, status: { $in: ['DRAFT', 'PENDING_APPROVAL'] } }, { session: session ?? undefined });
+      if (gone.deletedCount !== 1) throw new Error('The draft changed while it was being discarded: run again');
+      await audit({ entity: 'templateVersion', entityId: d._id, action: 'TEMPLATE_DRAFT_DISCARDED', before: { typeId: t._id, number: d.number, status: d.status, makerId: d.makerId, createdAt: d.createdAt, features: d.features, factors: d.factors, questions: d.questions }, actor: { userId: actor, role: null, accountId: null, label: 'Template drafts script' } }, { session });
+    });
+  }
+  return { apply: opts.apply, discarded: summary, reason: null };
+}
