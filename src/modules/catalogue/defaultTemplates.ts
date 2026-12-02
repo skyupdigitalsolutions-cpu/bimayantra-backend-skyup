@@ -125,8 +125,40 @@ export const DEFAULT_TEMPLATES: Partial<Record<ProductFormCode, DefaultTemplate>
     ],
     questions: [],
   },
+  // Term Life v2 (Dec 2026, OPEN-QUESTIONS Q170): its own list (Life Savings keeps LIFE_FEATURES), from the LIC Yuva
+  // Term, PNB MetLife Mera Term Plan Plus, SBI Life Smart Shield Plus and HDFC Life Click 2 Protect Life brochures.
+  // v1 keys keep their group; death benefit, accidental death and waiver of premium become Text (formulas, options).
   TERM_LIFE: {
-    features: [...LIFE_FEATURES],
+    features: [
+      // Coverage
+      { key: 'death_benefit', name: 'Death benefit', group: 'Coverage', dataType: 'Text', requiredToPublish: true, help: 'e.g. Highest of 10 × yearly premium, 105% of premiums paid, or the sum assured' },
+      { key: 'payout_instalments', name: 'Death benefit in instalments', group: 'Coverage', dataType: 'Text', help: 'e.g. Over 5, 10 or 15 years; at least ₹5,000 a month' },
+      { key: 'increasing_cover', name: 'Increasing cover', group: 'Coverage', dataType: 'Text', help: 'e.g. +5% of the sum assured a year, up to 200%' },
+      { key: 'life_stage_increase', name: 'Cover increase at life stages', group: 'Coverage', dataType: 'Text', help: 'e.g. Marriage +50%, child +25%, home loan +50%, no medicals' },
+      { key: 'critical_illness_cover', name: 'Critical illness cover (built in)', group: 'Coverage', dataType: 'Text', help: 'e.g. 50 illnesses; paid early from the sum assured' },
+      { key: 'disability_cover', name: 'Disability cover', group: 'Coverage', dataType: 'Text', help: 'e.g. Rider: 1% of the sum assured a month for 10 years' },
+      { key: 'spouse_cover', name: 'Spouse cover', group: 'Coverage', dataType: 'Text', help: 'e.g. ₹25 lakh or 50% of the sum assured; age gap up to 10 years' },
+      { key: 'child_education', name: 'Child education benefit', group: 'Coverage', dataType: 'Text' },
+      { key: 'income_payout', name: 'Income from age 60', group: 'Coverage', dataType: 'Text', help: 'e.g. 0.1% of the sum assured a month' },
+      // Benefits
+      yes('terminal_illness', 'Terminal illness benefit', 'Benefits'),
+      { key: 'accidental_death_rider', name: 'Accidental death benefit', group: 'Benefits', dataType: 'Text', help: 'e.g. Option: +100% of the sum assured' },
+      yes('critical_illness_rider', 'Critical illness rider', 'Benefits'),
+      { key: 'waiver_of_premium', name: 'Waiver of premium', group: 'Benefits', dataType: 'Text', help: 'e.g. On critical illness or accidental total disability' },
+      { key: 'riders_available', name: 'Riders available', group: 'Benefits', dataType: 'Text' },
+      // Waiting periods and policy terms
+      { key: 'grace_period', name: 'Grace period', group: 'Waiting periods', dataType: 'Days' },
+      { key: 'free_look', name: 'Free-look period', group: 'Waiting periods', dataType: 'Days' },
+      { key: 'ci_waiting', name: 'Critical illness waiting period', group: 'Waiting periods', dataType: 'Days' },
+      { key: 'revival_period', name: 'Revival period', group: 'Other', dataType: 'Years' },
+      { key: 'surrender_value', name: 'Surrender value', group: 'Other', dataType: 'Text', help: 'e.g. Unexpired risk premium on single and limited pay only' },
+      yes('loan_facility', 'Loan against policy', 'Other'),
+      { key: 'claim_settlement', name: 'Claim settlement ratio', group: 'Other', dataType: 'Percentage' },
+      yes('tax_benefit', 'Tax benefit (80C / 10(10D))', 'Other'),
+      // Exclusions
+      { key: 'suicide_exclusion', name: 'Suicide exclusion period', group: 'Exclusions', dataType: 'Months' },
+      { key: 'exclusions', name: 'Main exclusions', group: 'Exclusions', dataType: 'Text', requiredToPublish: true },
+    ],
     factors: [
       { key: 'proposer_age', name: 'Age of the proposer', kind: 'BAND', source: 'Age of the proposer', bands: [{ from: 18, to: 30 }, { from: 31, to: 40 }, { from: 41, to: 50 }, { from: 51, to: 65 }] },
       { key: 'sum_assured', name: 'Sum assured', kind: 'VALUE', source: 'Sum insured', values: ['5000000', '10000000', '20000000'] },
@@ -326,6 +358,7 @@ const RETYPED: Partial<Record<ProductFormCode, Record<string, DataType>>> = {
     medical_emergency: 'Amount in ₹', evacuation: 'Yes/No', baggage_loss: 'Amount in ₹', baggage_delay: 'Amount in ₹', passport_loss: 'Amount in ₹',
     trip_cancellation: 'Yes/No', flight_delay: 'Yes/No', personal_liability: 'Amount in ₹', deductible: 'Amount in ₹', ped_covered: 'Yes/No',
   },
+  TERM_LIFE: { death_benefit: 'Yes/No', accidental_death_rider: 'Yes/No', waiver_of_premium: 'Yes/No' }, // Q170: formulas and options
 };
 
 type TplFeature = { key: string; name: string; group: Group; dataType: DataType; requiredToPublish: boolean; help: string | null };
@@ -341,7 +374,7 @@ type TplFeature = { key: string; name: string; group: Group; dataType: DataType;
  * were built on until their next edit (AC-P21-1); published versions are never changed.
  */
 export async function upgradeCategoryTemplates(opts: { apply: boolean; forms?: ProductFormCode[]; makerId?: string }) {
-  const forms = opts.forms ?? ['HEALTH', 'HOME', 'TRAVEL'];
+  const forms = opts.forms ?? ['HEALTH', 'HOME', 'TRAVEL', 'TERM_LIFE'];
   const report: { apply: boolean; upgraded: Array<{ type: string; form: string; from: number; to: number; added: string[]; retyped: string[] }>; skipped: Array<{ type: string; reason: string }> } = { apply: opts.apply, upgraded: [], skipped: [] };
   const types = await InsuranceType.find({ ownerAccountId: null }, { name: 1, productForm: 1 }).sort({ name: 1 }).lean<Array<{ _id: string; name: string; productForm?: string | null }>>();
   for (const t of types) {

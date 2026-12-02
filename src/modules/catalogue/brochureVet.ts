@@ -22,6 +22,8 @@ const TYPE_RANGE: Record<string, [number, number]> = { Days: [0, 1095], Months: 
 const KEY_RANGE: Record<string, [number, number]> = {
   pre_hosp: [15, 180], post_hosp: [30, 365], initial_wait: [0, 90], ped_wait: [6, 60], specific_illness_wait: [6, 60],
   lifestyle_wait: [0, 365], critical_illness_wait: [0, 365], maternity_wait: [6, 72], co_payment: [0, 50], ncb: [1, 100], ncb_max: [10, 300],
+  // Life (Q170)
+  grace_period: [15, 31], free_look: [15, 30], suicide_exclusion: [12, 24], ci_waiting: [0, 180], revival_period: [1, 5],
 };
 
 const firstNumber = (s: string) => { const m = s.replace(/,/g, '').match(/\d+(?:\.\d+)?/); return m ? Number(m[0]) : null; };

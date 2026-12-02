@@ -445,9 +445,14 @@ const mk = (key: string, label: string, value: string | null, confidence: number
  */
 export function extractUin(text: string, loose = false): string | null {
   const s = (text ?? '').toUpperCase().replace(/[\u2010-\u2015]/g, '-');
-  const ok = (v: string | undefined) => { const u = (v ?? '').replace(/\s+/g, ''); return u.length >= UIN_MIN && u.length <= UIN_MAX && UIN_RE.test(u) ? u : null; };
+  // Q170: a rider's UIN (B after the insurer's number: 117B022V03) is never the product's
+  const rider = (u: string) => /^\d{3}B\d{3}V\d{2}$/.test(u);
+  const ok = (v: string | undefined) => { const u = (v ?? '').replace(/\s+/g, ''); return u.length >= UIN_MIN && u.length <= UIN_MAX && UIN_RE.test(u) && !rider(u) ? u : null; };
   const modern = /\b([A-Z]{3,8}[A-Z0-9]{2,}V\d{5,8})\b/.exec(s);
   if (modern) return modern[1]!;
+  // Life products: the insurer's 3-digit number, N (non-linked) or L (linked), 3 digits, V and the version (512N355V01)
+  const life = /\b(\d{3}[NL]\d{3}V\d{2})\b/.exec(s);
+  if (life) return life[1]!;
   const old = /\bIRDAI?\s*\/(?:\s*[A-Z0-9.-]+\s*\/)*\s*[A-Z0-9.-]*[A-Z0-9]/.exec(s);
   if (old) return ok(old[0]);
   const after = /\bUIN\b\s*(?:NO\.?|NUMBER)?\s*[:.-]?\s*([A-Z0-9][A-Z0-9/.-]*[A-Z0-9])/.exec(s); // a code with a digit (not a word)

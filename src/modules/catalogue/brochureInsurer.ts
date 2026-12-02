@@ -22,7 +22,10 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 /** "HDFC ERGO General Insurance Co. Ltd." → "hdfc ergo"; one-word names keep their one word. */
 export const nameKey = (name: string) => norm(name).split(' ').slice(0, 2).join(' ');
 const domainOf = (site?: string | null) => (site ? site.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0]! : null);
-const UIN = /\b([A-Z]{3})[A-Z]{2,4}\d{2,6}[A-Z]?\d{0,6}\b/g; // e.g. HDFHLIP21467V022021, 101N189V03 has no letters: skipped
+const UIN = /\b([A-Z]{3})[A-Z]{2,4}\d{2,6}[A-Z]?\d{0,6}\b/g; // e.g. HDFHLIP21467V022021
+/** Q170: life UINs start with the insurer's 3-digit IRDAI number (101N139V02, riders 101B013V03): that number is the prefix. */
+const LIFE_UIN = /\b(\d{3})[NLB]\d{3}V\d{2}\b/g;
+const prefixOf = (u: string) => (/^\d{3}[NLB]\d{3}V\d{2}$/.test(u) ? u.slice(0, 3) : /^[A-Z]{3}/.test(u) && !/^IRDA/.test(u) ? u.slice(0, 3) : null);
 
 /** UIN prefix → insurer ids, learnt from the products already in the catalogue. */
 async function prefixMap(): Promise<Map<string, Set<string>>> {
@@ -32,8 +35,8 @@ async function prefixMap(): Promise<Map<string, Set<string>>> {
   const map = new Map<string, Set<string>>();
   for (const p of prods) {
     const u = String(uinOf.get(p.publishedVersionId) ?? '').toUpperCase();
-    if (!/^[A-Z]{3}/.test(u) || /^IRDA/.test(u)) continue; // Q169: "IRDA…" UINs (older style, SBI's IRDAN…) name no insurer
-    const k = u.slice(0, 3);
+    const k = prefixOf(u); // Q169: "IRDA…" UINs (older style, SBI's IRDAN…) name no insurer
+    if (!k) continue;
     if (!map.has(k)) map.set(k, new Set());
     map.get(k)!.add(p.insurerId);
   }
@@ -51,7 +54,7 @@ export async function checkCompany(text: string, chosenId: string, accountId: st
   const t = ` ${norm(text)} `;
   const raw = text.toLowerCase();
   const prefixes = await prefixMap();
-  const uinPrefixes = new Set([...text.toUpperCase().matchAll(UIN)].map((m) => m[1]!));
+  const uinPrefixes = new Set([...text.toUpperCase().matchAll(UIN), ...text.toUpperCase().matchAll(LIFE_UIN)].map((m) => m[1]!));
   const score = (i: Ins) => {
     let s = 0;
     for (const p of uinPrefixes) if (prefixes.get(p)?.has(i._id)) { s += 5; break; }

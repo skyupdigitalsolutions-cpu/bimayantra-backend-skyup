@@ -1,7 +1,8 @@
 /**
- * Health v2, Home v2 and Travel v2 (Nov 2026, OPEN-QUESTIONS Q162, Q167, Q168): give the live Health, Home and
- * Travel templates the new default features. For each, a new template version is made ACTIVE with every feature
- * it already has (admin edits kept) plus the missing ones; the earlier version is RETIRED, as an approval does.
+ * Health v2, Home v2, Travel v2 and Term Life v2 (OPEN-QUESTIONS Q162, Q167, Q168, Q170): give the live Health,
+ * Home, Travel and Term Life templates the new default features. For each, a new template version is made ACTIVE
+ * with every feature it already has (admin edits kept) plus the missing ones; the earlier version is RETIRED, as an
+ * approval does.
  * Published products are not changed; drafts move on their next edit.
  * Dry run unless --apply is given. Safe to run again (types already up to date are skipped).
  *   npm run catalogue:upgrade-templates             # report only
@@ -13,7 +14,7 @@ import { upgradeCategoryTemplates } from '../modules/catalogue/defaultTemplates.
 // npm_config_apply: PowerShell can drop the `--`, and npm then keeps --apply for itself
 const apply = process.argv.includes('--apply') || process.env.npm_config_apply === 'true';
 await connectMongo();
-const report = await upgradeCategoryTemplates({ apply, forms: ['HEALTH', 'HOME', 'TRAVEL'] });
+const report = await upgradeCategoryTemplates({ apply, forms: ['HEALTH', 'HOME', 'TRAVEL', 'TERM_LIFE'] });
 console.log(JSON.stringify(report, null, 2));
 if (!apply) console.log('\nDry run: nothing was written. Run again with --apply to write.');
 await disconnectMongo();
