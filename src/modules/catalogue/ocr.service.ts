@@ -16,7 +16,7 @@ import { InsuranceType, TemplateVersion, type TemplateDoc } from './types.model.
 import { categoryMismatch, detectCategory } from './brochureCategory.js';
 import { checkCompany, inSentence } from './brochureInsurer.js';
 import { Insurer } from '../insurers/insurer.model.js';
-import { formOfType, productForm, type DetailField, type ProductForm } from './productForms.js';
+import { activeFields, formOfType, productForm, type DetailField, type ProductForm } from './productForms.js';
 
 /**
  * P-23 brochure reading. A job reads the brochure and SUGGESTS a value per template feature; nothing reaches the draft
@@ -296,7 +296,7 @@ function run(jobId: string, templateId: string, bytes: Buffer, mime: string, ctx
       // Nov 2026: the AI model reads the same text with the feature list; its values replace the pattern matches.
       const ai = await import('./brochureAi.js');
       if (ai.brochureAiEnabled()) {
-        const fields = [...ai.PRODUCT_FIELDS, ...form.fields.map((f) => ({ key: `details.${f.key}`, label: f.label, hint: f.options?.length ? `one of: ${f.options.join(' | ')}` : undefined }))];
+        const fields = [...ai.PRODUCT_FIELDS, ...activeFields(form).map((f) => ({ key: `details.${f.key}`, label: f.label, hint: f.options?.length ? `one of: ${f.options.join(' | ')}` : undefined }))];
         const got = await ai.aiExtract(read.pages, (tpl?.features ?? []).map((f) => ({ key: f.key, name: f.name, dataType: f.dataType })), fields, jobId);
         if (got) {
           const merged = ai.mergeAi(rows as never, { details: extra.details as never, variants: extra.variants as never, suggestions: extra.suggestions as never }, got, Object.fromEntries(fields.map((f) => [f.key, f.label])));
@@ -310,7 +310,7 @@ function run(jobId: string, templateId: string, bytes: Buffer, mime: string, ctx
         const vet = await import('./brochureVet.js');
         rows = vet.vetRows(rows as never) as unknown as typeof rows;
         const productName = (extra.details as Array<{ key: string; value?: string | null }>).find((d) => d.key === 'name')?.value ?? null;
-        const known = [...(tpl?.features ?? []).map((f) => f.name), ...(rows as Array<{ printedName?: string | null }>).map((r) => r.printedName ?? ''), ...form.fields.map((f) => f.label)];
+        const known = [...(tpl?.features ?? []).map((f) => f.name), ...(rows as Array<{ printedName?: string | null }>).map((r) => r.printedName ?? ''), ...activeFields(form).map((f) => f.label)];
         extra = { ...extra, variants: vet.vetVariants(extra.variants as never, productName) as never, suggestions: vet.vetSuggestions(extra.suggestions as never, known) as never };
       }
       // Advisor readings: every value found is accepted at once (client requirement); the advisor checks and changes
@@ -746,7 +746,7 @@ function optionPattern(option: string) {
  */
 export function readFormDetails(form: ProductForm, pages: Page[]): Row[] {
   const rows: Row[] = [];
-  for (const f of form.fields) {
+  for (const f of activeFields(form)) {
     if (f.type === 'CHOICE' || f.type === 'CHOICES') {
       const seen: Array<{ option: string; page: Page }> = [];
       for (const o of f.options ?? []) {

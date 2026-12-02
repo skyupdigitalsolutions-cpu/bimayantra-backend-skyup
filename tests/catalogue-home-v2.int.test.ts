@@ -145,7 +145,7 @@ describe('upgrade of a live Home template from before (catalogue:upgrade-templat
     expect(by.alternate_accommodation!.dataType).toBe('Text');
     expect(v2!.questions.map((q) => q.key)).toEqual(['cover_for']);
     expect((await upgradeCategoryTemplates({ apply: true, forms: ['HOME'] })).skipped).toEqual([{ type: 'Home', reason: 'already up to date' }]);
-    // the default run covers Health, Home, Travel and Term Life
-    expect((await upgradeCategoryTemplates({ apply: false })).skipped.map((s) => s.type).sort()).toEqual(['Health', 'Home', 'Term Life', 'Travel']);
+    // the default run covers Health, Home, Travel, Term Life and Motor (Q173)
+    expect((await upgradeCategoryTemplates({ apply: false })).skipped.map((s) => s.type).sort()).toEqual(['Health', 'Home', 'Motor Private Car', 'Motor Two-wheeler', 'Term Life', 'Travel']);
   });
 });

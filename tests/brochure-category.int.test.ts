@@ -126,8 +126,8 @@ describe('advisor: + My product brochure reading', () => {
     expect(job.detectedCategory.form).toBe('MOTOR_CAR');
     const row = (k: string) => job.rows.find((r: { key: string }) => r.key === k);
     expect(row('own_damage')).toMatchObject({ found: true, value: 'Yes', page: 2 });
-    expect(row('zero_dep')).toMatchObject({ found: true, value: 'Yes' });
-    expect(row('roadside')).toMatchObject({ found: true, value: 'Yes' });
+    expect(row('zero_dep')).toMatchObject({ found: true, value: 'Available' }); // Text since Motor v2 (Q173): room for its limits
+    expect(row('roadside')).toMatchObject({ found: true, value: 'Available' });
     const det = Object.fromEntries(job.details.map((r: { key: string; value: string }) => [r.key, r.value]));
     expect(det).toMatchObject({ 'details.coverTypes': 'Comprehensive, Third-party only', 'details.fuelTypes': 'Petrol, Diesel, CNG', policyTerms: '1, 3' });
     expect(det.adultMin).toBeUndefined(); // no entry ages for a vehicle
@@ -143,7 +143,8 @@ describe('advisor: + My product brochure reading', () => {
     expect(bad.body.error.fields[0]).toMatchObject({ field: 'detail.details.coverTypes', messageId: 'VAL-22' });
     expect((await w.A.put(`/my-products/brochure-reading/${job.id}/decisions`, { decisions })).status).toBe(200);
     const result = (await w.A.post(`/my-products/brochure-reading/${job.id}/result`)).body.data;
-    expect(result.data.details).toEqual({ coverTypes: ['Comprehensive', 'Third-party only'], fuelTypes: ['Petrol', 'Diesel', 'CNG'], roadsideAssistance: true }); // found values are accepted at once
+    // found values are accepted at once; the retired add-on Yes/No details (roadsideAssistance) are no longer read (Q173)
+    expect(result.data.details).toEqual({ coverTypes: ['Comprehensive', 'Third-party only'], fuelTypes: ['Petrol', 'Diesel', 'CNG'] });
     expect(result.data.policyTerms).toEqual([1, 3]);
     const made = await w.A.post('/my-products', { insurerId: w.insurerId, typeId: w.types['Motor Private Car'], code: 'CAR-1', ocrJobId: job.id, data: {
       ...result.data, name: 'DriveSafe', uin: 'DRIVMOT26001V012526', launchDate: '01-01-2026', pricingMode: 'MANUAL_ENTRY', taxPercent: 18, sumInsured: { min: 100000, max: 3000000 },

@@ -28,23 +28,48 @@ export interface DefaultTemplate { features: F[]; factors: Fa[]; questions: Q[] 
 
 const yes = (key: string, name: string, group: Group, requiredToPublish = false): F => ({ key, name, group, dataType: 'Yes/No', requiredToPublish });
 
-const MOTOR = (cc: string[]): DefaultTemplate => ({
+// Motor v2 (Dec 2026, OPEN-QUESTIONS Q173): features from the SBI General, HDFC ERGO, ICICI Lombard and National
+// Insurance private car brochures. Most covers are add-ons at one insurer and built-in at another: the feature's
+// cover status (Q163) says which. Add-ons with limits ("Up to ₹65,000, once a year") are Text. Two-wheelers leave out
+// the car-only covers (CNG kit, key replacement, tyre and rim, EMI, belongings, wrong fuel).
+const MOTOR = (cc: string[], vehicle: 'car' | 'two-wheeler'): DefaultTemplate => ({
   features: [
+    // Base cover
     yes('own_damage', 'Own damage cover', 'Coverage', true),
     yes('third_party', 'Third-party liability', 'Coverage', true),
     { key: 'tp_property_limit', name: 'Third-party property damage limit', group: 'Limits and sub-limits', dataType: 'Amount in ₹' },
-    yes('zero_dep', 'Zero depreciation', 'Benefits'),
-    yes('ncb_protect', 'NCB protection', 'Benefits'),
-    yes('roadside', 'Roadside assistance', 'Benefits'),
+    { key: 'zero_dep', name: 'Zero depreciation', group: 'Benefits', dataType: 'Text', help: 'e.g. Up to 5 years old; 2 claims a year' },
+    { key: 'ncb_protect', name: 'NCB protection', group: 'Benefits', dataType: 'Text', help: 'e.g. 1 claim a year' },
+    { key: 'roadside', name: 'Roadside assistance', group: 'Benefits', dataType: 'Text', help: 'e.g. Within 50 km: towing, flat tyre, battery, keys, fuel' },
     yes('consumables', 'Consumables cover', 'Benefits'),
     yes('engine_protect', 'Engine protection', 'Benefits'),
     yes('return_invoice', 'Return to invoice', 'Benefits'),
     { key: 'pa_owner', name: 'PA cover for owner-driver', group: 'Coverage', dataType: 'Amount in ₹' },
-    yes('pa_passengers', 'PA cover for passengers', 'Coverage'),
+    { key: 'pa_passengers', name: vehicle === 'car' ? 'PA cover for passengers' : 'PA cover for pillion rider', group: 'Coverage', dataType: 'Text', help: 'e.g. Up to ₹2 lakh per person' },
     { key: 'compulsory_deductible', name: 'Compulsory deductible', group: 'Limits and sub-limits', dataType: 'Amount in ₹' },
     { key: 'cashless_garages', name: 'Cashless garages', group: 'Other', dataType: 'Number' },
     { key: 'claim_settlement', name: 'Claim settlement ratio', group: 'Other', dataType: 'Percentage' },
     { key: 'exclusions', name: 'Main exclusions', group: 'Exclusions', dataType: 'Text', help: 'e.g. Drunk driving, no valid licence, wear and tear' },
+    // New in v2: covers of the package policy
+    { key: 'towing', name: 'Towing charges', group: 'Limits and sub-limits', dataType: 'Text', help: vehicle === 'car' ? 'e.g. Up to ₹1,500 per accident' : 'e.g. Up to ₹300 per accident' },
+    yes('electrical_accessories', 'Electrical accessories', 'Coverage'),
+    yes('non_electrical_accessories', 'Non-electrical accessories', 'Coverage'),
+    ...(vehicle === 'car' ? [yes('cng_kit', 'CNG / LPG kit', 'Coverage')] : []),
+    { key: 'pa_paid_driver', name: 'PA cover for paid driver', group: 'Coverage', dataType: 'Text', help: 'e.g. Up to ₹2 lakh' },
+    yes('ll_paid_driver', 'Legal liability to paid driver', 'Coverage'),
+    yes('ll_employees', 'Legal liability to employees', 'Coverage'),
+    // New in v2: add-ons
+    ...(vehicle === 'car' ? [
+      { key: 'key_replacement', name: 'Key replacement', group: 'Benefits', dataType: 'Text', help: 'e.g. Up to ₹65,000, once a year' } as F,
+      { key: 'tyre_rim', name: 'Tyre and rim protection', group: 'Benefits', dataType: 'Text', help: 'e.g. Repair or replacement, deductible ₹500' } as F,
+      { key: 'emi_protect', name: 'EMI protection', group: 'Benefits', dataType: 'Text', help: 'e.g. Up to 2 EMIs if the repair takes over 21 days' } as F,
+    ] : []),
+    { key: 'daily_allowance', name: 'Daily allowance while in the garage', group: 'Benefits', dataType: 'Text', help: 'e.g. ₹500 a day up to 10 days, after 3 days in the garage' },
+    ...(vehicle === 'car' ? [{ key: 'personal_belongings', name: 'Loss of personal belongings', group: 'Benefits', dataType: 'Text', help: 'e.g. Up to ₹50,000 from a locked car' } as F] : []),
+    { key: 'hospital_cash', name: 'Hospital daily cash', group: 'Benefits', dataType: 'Text', help: 'e.g. ₹1,000 a day up to 30 days, after 24 hours in hospital' },
+    yes('loss_of_documents', 'Loss of licence and vehicle documents', 'Benefits'),
+    yes('pick_drop', 'Pick-up and drop for repairs', 'Benefits'),
+    ...(vehicle === 'car' ? [yes('wrong_fuel', 'Wrong fuel cover', 'Benefits')] : []),
   ],
   factors: [
     { key: 'engine_cc', name: 'Engine capacity', kind: 'VALUE', source: 'Asked in the quotation', values: cc },
@@ -180,8 +205,8 @@ export const DEFAULT_TEMPLATES: Partial<Record<ProductFormCode, DefaultTemplate>
     ],
     questions: [],
   },
-  MOTOR_CAR: MOTOR(['Up to 1000 cc', '1001 to 1500 cc', 'Above 1500 cc']),
-  MOTOR_TWO_WHEELER: MOTOR(['Up to 75 cc', '76 to 150 cc', '151 to 350 cc', 'Above 350 cc']),
+  MOTOR_CAR: MOTOR(['Up to 1000 cc', '1001 to 1500 cc', 'Above 1500 cc'], 'car'),
+  MOTOR_TWO_WHEELER: MOTOR(['Up to 75 cc', '76 to 150 cc', '151 to 350 cc', 'Above 350 cc'], 'two-wheeler'),
   // Travel v2 (Nov 2026, OPEN-QUESTIONS Q168): features from the Niva Bupa TravelAssure, HDFC ERGO Travel, ICICI
   // Lombard TripSecure+ and Tata AIG International Plus brochures, and the student items from Care Student Explore.
   // Amounts are in USD and nearly every benefit has its own deductible or waiting hours, so they are Text
@@ -360,6 +385,8 @@ const RETYPED: Partial<Record<ProductFormCode, Record<string, DataType>>> = {
     trip_cancellation: 'Yes/No', flight_delay: 'Yes/No', personal_liability: 'Amount in ₹', deductible: 'Amount in ₹', ped_covered: 'Yes/No',
   },
   TERM_LIFE: { death_benefit: 'Yes/No', accidental_death_rider: 'Yes/No', waiver_of_premium: 'Yes/No' }, // Q170: formulas and options
+  MOTOR_CAR: { zero_dep: 'Yes/No', ncb_protect: 'Yes/No', roadside: 'Yes/No', pa_passengers: 'Yes/No' }, // Q173: add-on limits
+  MOTOR_TWO_WHEELER: { zero_dep: 'Yes/No', ncb_protect: 'Yes/No', roadside: 'Yes/No', pa_passengers: 'Yes/No' },
 };
 
 type TplFeature = { key: string; name: string; group: Group; dataType: DataType; requiredToPublish: boolean; help: string | null };
@@ -375,7 +402,7 @@ type TplFeature = { key: string; name: string; group: Group; dataType: DataType;
  * were built on until their next edit (AC-P21-1); published versions are never changed.
  */
 export async function upgradeCategoryTemplates(opts: { apply: boolean; forms?: ProductFormCode[]; makerId?: string }) {
-  const forms = opts.forms ?? ['HEALTH', 'HOME', 'TRAVEL', 'TERM_LIFE'];
+  const forms = opts.forms ?? ['HEALTH', 'HOME', 'TRAVEL', 'TERM_LIFE', 'MOTOR_CAR', 'MOTOR_TWO_WHEELER'];
   const report: { apply: boolean; upgraded: Array<{ type: string; form: string; from: number; to: number; added: string[]; retyped: string[]; matched: Array<{ default: string; keptAs: string }> }>; skipped: Array<{ type: string; reason: string }> } = { apply: opts.apply, upgraded: [], skipped: [] };
   const types = await InsuranceType.find({ ownerAccountId: null }, { name: 1, productForm: 1 }).sort({ name: 1 }).lean<Array<{ _id: string; name: string; productForm?: string | null }>>();
   for (const t of types) {

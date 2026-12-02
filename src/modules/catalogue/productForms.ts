@@ -35,6 +35,8 @@ export interface DetailField {
   min?: number;
   max?: number;
   help?: string;
+  /** Kept so saved values stay valid, but no longer shown, asked or read from brochures (Motor v2, Q173). */
+  retired?: boolean;
 }
 export interface ProductForm {
   code: ProductFormCode;
@@ -64,24 +66,40 @@ const STD_LABELS = { sumInsured: 'Sum insured', policyTerms: 'Policy terms (year
 
 const PREMIUM_PAYMENT = ['Regular pay', 'Limited pay', 'Single pay'] as const;
 
+// Motor v2 (Dec 2026, OPEN-QUESTIONS Q173): fields from the SBI General, HDFC ERGO, ICICI Lombard and National
+// Insurance private car brochures. What the regulator fixes for every insurer (IDV and parts depreciation, NCB steps,
+// the 75% total-loss rule) is not asked. Keys and option words of v1 are kept. The add-on Yes/No questions are retired:
+// the feature table says each add-on with its cover status and limit, so advisors do not enter them twice.
 const MOTOR_COMMON = (vehicle: 'car' | 'two-wheeler'): DetailField[] => [
   { key: 'coverTypes', label: 'Cover types offered', type: 'CHOICES', section: 'Cover', required: true, options: ['Comprehensive', 'Third-party only', 'Standalone own damage', 'Bundled (1 year OD + long-term TP)'] },
+  { key: 'paOwnerDriverCover', label: 'PA cover for owner-driver', type: 'AMOUNT', section: 'Cover' },
+  { key: 'higherOwnerPa', label: 'Higher owner-driver PA available', type: 'YES_NO', section: 'Cover' },
+  { key: 'paPassengerMaxPerPerson', label: vehicle === 'car' ? 'Passenger PA, highest per person' : 'Pillion PA, highest per person', type: 'AMOUNT', section: 'Cover', help: 'e.g. 200000' },
   { key: 'vehicleCategories', label: vehicle === 'car' ? 'Car segments covered' : 'Two-wheeler kinds covered', type: 'CHOICES', section: 'Vehicle', options: vehicle === 'car' ? ['Hatchback', 'Sedan', 'SUV / MUV', 'Luxury'] : ['Scooter', 'Motorcycle', 'Electric two-wheeler'] },
   { key: 'fuelTypes', label: 'Fuel types covered', type: 'CHOICES', section: 'Vehicle', required: true, options: vehicle === 'car' ? ['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid'] : ['Petrol', 'Electric'] },
-  { key: 'engineCcMin', label: vehicle === 'car' ? 'Smallest engine (cc)' : 'Smallest engine (cc)', type: 'NUMBER', section: 'Vehicle', min: 0, max: 10000 },
+  { key: 'engineCcMin', label: 'Smallest engine (cc)', type: 'NUMBER', section: 'Vehicle', min: 0, max: 10000 },
   { key: 'engineCcMax', label: 'Largest engine (cc)', type: 'NUMBER', section: 'Vehicle', min: 0, max: 10000 },
   { key: 'maxVehicleAgeYears', label: 'Oldest vehicle accepted', type: 'YEARS', section: 'Vehicle', required: true, min: 0, max: 50 },
+  { key: 'zeroDepMaxVehicleAge', label: 'Zero depreciation up to vehicle age', type: 'YEARS', section: 'Vehicle', min: 0, max: 20 },
   { key: 'maxNcbPercent', label: 'Highest no-claim bonus', type: 'PERCENT', section: 'Discounts' },
-  { key: 'ncbProtection', label: 'NCB protection add-on available', type: 'YES_NO', section: 'Add-ons available' },
-  { key: 'zeroDepreciation', label: 'Zero depreciation add-on available', type: 'YES_NO', section: 'Add-ons available' },
-  { key: 'zeroDepMaxVehicleAge', label: 'Zero depreciation up to vehicle age', type: 'YEARS', section: 'Add-ons available', min: 0, max: 20 },
-  { key: 'roadsideAssistance', label: 'Roadside assistance available', type: 'YES_NO', section: 'Add-ons available' },
-  ...(vehicle === 'car' ? [
-    { key: 'engineProtection', label: 'Engine protection add-on available', type: 'YES_NO', section: 'Add-ons available' } as DetailField,
-    { key: 'returnToInvoice', label: 'Return to invoice add-on available', type: 'YES_NO', section: 'Add-ons available' } as DetailField,
-  ] : []),
-  { key: 'paOwnerDriverCover', label: 'PA cover for owner-driver', type: 'AMOUNT', section: 'Cover' },
+  { key: 'ncbTransferable', label: 'NCB transferable from another insurer', type: 'YES_NO', section: 'Discounts' },
+  { key: 'ncbRenewalWindowDays', label: 'NCB kept if renewed within', type: 'DAYS', section: 'Discounts', min: 0, max: 365, help: 'Days after the old policy expires, e.g. 90' },
+  { key: 'voluntaryDeductibles', label: 'Voluntary deductible options (₹)', type: 'NUMBER_LIST', section: 'Discounts', min: 0, max: 1000000, help: 'e.g. 2500, 5000, 7500, 15000' },
+  { key: 'aaiDiscount', label: 'Automobile association member discount', type: 'YES_NO', section: 'Discounts' },
+  { key: 'antiTheftDiscount', label: 'Anti-theft device discount', type: 'YES_NO', section: 'Discounts' },
+  { key: 'otherDiscounts', label: 'Other discounts', type: 'TEXT', section: 'Discounts', help: 'e.g. Discount for a vehicle used by a person with a disability' },
+  { key: 'claimIntimation', label: 'Claim intimation', type: 'TEXT', section: 'Claims', help: 'e.g. Within 3 working days of the damage; theft at once with an FIR' },
+  { key: 'claimServices', label: 'Claim services', type: 'TEXT', section: 'Claims', help: 'e.g. Video inspection on the app; overnight repair in 16 cities' },
+  { key: 'cancellationRefund', label: 'Cancellation refund', type: 'TEXT', section: 'Policy terms', help: 'e.g. Pro-rata refund if no claim; ₹100 kept' },
   { key: 'cashlessGarages', label: 'Cashless garages', type: 'NUMBER', section: 'Network', min: 0, max: 100000 },
+  // Retired in v2 (not shown, not read from brochures; saved values stay valid): the features carry these
+  { key: 'ncbProtection', label: 'NCB protection add-on available', type: 'YES_NO', section: 'Add-ons available', retired: true },
+  { key: 'zeroDepreciation', label: 'Zero depreciation add-on available', type: 'YES_NO', section: 'Add-ons available', retired: true },
+  { key: 'roadsideAssistance', label: 'Roadside assistance available', type: 'YES_NO', section: 'Add-ons available', retired: true },
+  ...(vehicle === 'car' ? [
+    { key: 'engineProtection', label: 'Engine protection add-on available', type: 'YES_NO', section: 'Add-ons available', retired: true } as DetailField,
+    { key: 'returnToInvoice', label: 'Return to invoice add-on available', type: 'YES_NO', section: 'Add-ons available', retired: true } as DetailField,
+  ] : []),
 ];
 
 const LIFE_COMMON: DetailField[] = [
@@ -171,14 +189,14 @@ const FORMS: Record<ProductFormCode, ProductForm> = {
     code: 'MOTOR_CAR', label: 'Motor — private car', entryAges: 'NONE', variantCoverTypes: false,
     labels: { sumInsured: 'IDV range', policyTerms: 'Policy periods (years)', adultEntryAge: 'Owner age' },
     missing: { sumInsured: 'IDV options or range', policyTerms: 'policy period options', adultEntryAge: 'owner ages' },
-    sections: ['Cover', 'Vehicle', 'Discounts', 'Add-ons available', 'Network'],
+    sections: ['Cover', 'Vehicle', 'Discounts', 'Claims', 'Policy terms', 'Network'],
     fields: MOTOR_COMMON('car'),
   },
   MOTOR_TWO_WHEELER: {
     code: 'MOTOR_TWO_WHEELER', label: 'Motor — two-wheeler', entryAges: 'NONE', variantCoverTypes: false,
     labels: { sumInsured: 'IDV range', policyTerms: 'Policy periods (years)', adultEntryAge: 'Owner age' },
     missing: { sumInsured: 'IDV options or range', policyTerms: 'policy period options', adultEntryAge: 'owner ages' },
-    sections: ['Cover', 'Vehicle', 'Discounts', 'Add-ons available', 'Network'],
+    sections: ['Cover', 'Vehicle', 'Discounts', 'Claims', 'Policy terms', 'Network'],
     fields: MOTOR_COMMON('two-wheeler'),
   },
   // Travel v2 (Nov 2026, OPEN-QUESTIONS Q168): fields common to the Niva Bupa TravelAssure, HDFC ERGO Travel,
@@ -279,12 +297,15 @@ export function guessProductForm(name: string | null | undefined): ProductFormCo
 export const formOfType = (t: { productForm?: string | null; name?: string | null } | null | undefined): ProductForm =>
   productForm(t?.productForm ?? guessProductForm(t?.name));
 
+/** The fields a form shows, asks and reads from brochures (retired ones are only accepted when saved earlier). */
+export const activeFields = (f: ProductForm) => f.fields.filter((x) => !x.retired);
+
 /** What the + Product screens need to draw the category's form. */
 export const formView = (f: ProductForm) => ({
   code: f.code, label: f.label, entryAges: f.entryAges, variantCoverTypes: f.variantCoverTypes, sumInsuredOptional: !!f.sumInsuredOptional, policyTermsOptional: !!f.policyTermsOptional, labels: f.labels, sections: f.sections,
-  fields: f.fields.map((x) => ({ key: x.key, label: x.label, type: x.type, section: x.section, required: !!x.required, options: x.options ? [...x.options] : null, min: x.min ?? null, max: x.max ?? null, help: x.help ?? null })),
+  fields: activeFields(f).map((x) => ({ key: x.key, label: x.label, type: x.type, section: x.section, required: !!x.required, options: x.options ? [...x.options] : null, min: x.min ?? null, max: x.max ?? null, help: x.help ?? null })),
 });
-export const formList = () => PRODUCT_FORMS.map((c) => ({ code: c, label: FORMS[c].label, fieldCount: FORMS[c].fields.length }));
+export const formList = () => PRODUCT_FORMS.map((c) => ({ code: c, label: FORMS[c].label, fieldCount: activeFields(FORMS[c]).length }));
 
 type Problem = { field: string; messageId: MessageId; params?: Record<string, string | number> };
 const isEmpty = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
@@ -349,4 +370,4 @@ export function checkDetails(form: ProductForm, details: Record<string, unknown>
 
 /** Required category details that have no value (CAT-13 list entries, in the form's order). */
 export const missingDetails = (form: ProductForm, details: Record<string, unknown> | null | undefined) =>
-  form.fields.filter((f) => f.required && isEmpty((details ?? {})[f.key])).map((f) => f.label.charAt(0).toLowerCase() + f.label.slice(1));
+  activeFields(form).filter((f) => f.required && isEmpty((details ?? {})[f.key])).map((f) => f.label.charAt(0).toLowerCase() + f.label.slice(1));

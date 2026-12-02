@@ -33,7 +33,10 @@ const TERMS: Record<Family, Terms> = {
   },
   MOTOR: {
     strong: ['own damage', 'third[- ]party (?:liability|cover|only|insurance)', '\\bidv\\b', 'insured declared value', 'zero dep(?:reciation)?', 'engine protect(?:ion|or)?', 'roadside assistance',
-      'motor insurance', 'motor vehicles? act', 'private car', 'two[- ]wheeler', 'garages?', 'return to invoice', 'registration (?:number|certificate)', 'chassis', 'ncb protect(?:ion)?', 'vehicle'],
+      'motor insurance', 'motor vehicles? act', 'private car', 'two[- ]wheeler', 'garages?', 'return to invoice', 'registration (?:number|certificate)', 'chassis', 'ncb protect(?:ion)?', 'vehicle',
+      // Motor v2 (Q173): motor-only words, so a motor brochure (full of fire, flood, burglary and earthquake) is a clear call
+      'package policy', 'compulsory (?:deductible|excess)', 'voluntary (?:deductible|excess)', 'tyres?\\b', 'towing', 'owner[- ]driver', 'registered owner', 'paid driver',
+      'bi-?fuel', '\\bcng\\b', '(?:non-)?electrical accessories', 'constructive total loss', 'cashless (?:garages?|repairs?)', 'key replacement'],
     weak: ['no[- ]claim bonus', '\\bncb\\b', 'depreciation', 'motor', 'theft', 'driver'],
   },
   LIFE: {
