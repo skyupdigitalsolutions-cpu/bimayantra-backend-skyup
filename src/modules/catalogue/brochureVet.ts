@@ -11,6 +11,8 @@
  *    category detail under another name ("Reset Benefit", "In-patient Treatment", "Free Look Period") are dropped.
  */
 
+import { FEATURE_ALIASES } from './featureAliases.js';
+
 type Row = { key: string; name: string; dataType: string; found: boolean; value: string | null; confidence: number; page: number | null; quote?: string | null; printedName?: string | null; check?: string | null };
 type NamedRow = { key: string; label?: string | null; value?: string | null };
 
@@ -48,7 +50,7 @@ export function vetValue(f: { key: string; name: string; dataType: string }, raw
     if (f.dataType === 'Months' && inYears && !inMonths) n *= 12;
     else if (f.dataType === 'Days' && inYears && !/\bdays?\b/i.test(value)) n *= 365;
     else if (f.dataType === 'Days' && inMonths && !/\bdays?\b/i.test(value)) n *= 30;
-    const range = KEY_RANGE[f.key] ?? TYPE_RANGE[f.dataType];
+    const range = KEY_RANGE[f.key] ?? KEY_RANGE[FEATURE_ALIASES.HEALTH?.[f.key] ?? ''] ?? TYPE_RANGE[f.dataType]; // Q172: imported keys too
     const unit = f.dataType === 'Days' ? ' days' : f.dataType === 'Months' ? ' months' : f.dataType === 'Years' ? ' years' : f.dataType === 'Percentage' ? '%' : '';
     if (range && (n < range[0] || n > range[1])) return { value: num(n), check: `${num(n)}${unit} is unusual for ${f.name.toLowerCase()}: check it against the brochure` };
     return { value: num(n), check: null };

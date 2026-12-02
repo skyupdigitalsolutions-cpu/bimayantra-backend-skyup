@@ -210,3 +210,60 @@ describe('brochure wording for the new Health features (Q162)', () => {
     expect(read('Emergency Ambulance  Rs. 2,000 per hospitalisation').ambulance).toMatch(/2,000/);
   });
 });
+describe('upgrade of an imported Health template (keys made from names, staging Dec 2026, Q172)', () => {
+  /** The live Health template on staging: 28 features imported with their own keys. */
+  const IMPORTED: Array<[string, string, string, string]> = [
+    ['in_patient_hospitalisation', 'In-patient hospitalisation', 'Coverage', 'Yes/No'], ['pre_hospitalisation_cover', 'Pre-hospitalisation cover', 'Coverage', 'Days'],
+    ['post_hospitalisation_cover', 'Post-hospitalisation cover', 'Coverage', 'Days'], ['day_care_procedures', 'Day-care procedures', 'Coverage', 'Yes/No'],
+    ['ayush_treatment', 'AYUSH treatment', 'Coverage', 'Yes/No'], ['domiciliary_treatment', 'Domiciliary treatment', 'Coverage', 'Yes/No'],
+    ['maternity_cover', 'Maternity cover', 'Coverage', 'Yes/No'], ['newborn_cover', 'Newborn cover', 'Coverage', 'Yes/No'], ['opd_cover', 'OPD cover', 'Coverage', 'Yes/No'],
+    ['road_ambulance', 'Road ambulance', 'Coverage', 'Amount in ₹'], ['initial_waiting_period', 'Initial waiting period', 'Waiting periods', 'Days'],
+    ['pre_existing_disease_waiting_period', 'Pre-existing disease waiting period', 'Waiting periods', 'Months'], ['specific_disease_waiting_period', 'Specific disease waiting period', 'Waiting periods', 'Months'],
+    ['maternity_waiting_period', 'Maternity waiting period', 'Waiting periods', 'Months'], ['room_rent_limit', 'Room rent limit', 'Limits and sub-limits', 'Text'],
+    ['icu_limit', 'ICU limit', 'Limits and sub-limits', 'Text'], ['co_pay', 'Co-pay', 'Limits and sub-limits', 'Percentage'], ['disease_wise_sub_limits', 'Disease-wise sub-limits', 'Limits and sub-limits', 'Text'],
+    ['deductible', 'Deductible', 'Limits and sub-limits', 'Amount in ₹'], ['restore_recharge_benefit', 'Restore / recharge benefit', 'Benefits', 'Yes/No'],
+    ['no_claim_bonus', 'No-claim bonus', 'Benefits', 'Text'], ['free_health_check_up', 'Free health check-up', 'Benefits', 'Yes/No'], ['lifelong_renewal', 'Lifelong renewal', 'Benefits', 'Yes/No'],
+    ['key_exclusions', 'Key exclusions', 'Exclusions', 'Text'], ['claim_settlement_ratio', 'Claim settlement ratio', 'Other', 'Percentage'], ['claim_settlement_ratio_year', 'Claim settlement ratio year', 'Other', 'Text'],
+    ['network_hospitals_count', 'Network hospitals count', 'Other', 'Number'], ['cashless_treatment', 'Cashless treatment', 'Other', 'Yes/No'],
+  ];
+
+  it('keeps the imported keys for the same benefits (no duplicates), widens limits to Text, adds only what is missing, keeps the rest', async () => {
+    await ensureStartingTypes();
+    const typeId = (await InsuranceType.findOne({ ownerAccountId: null, name: 'Health' }).lean<{ _id: string }>())!._id;
+    await TemplateVersion.create({ typeId, number: 2, status: 'ACTIVE', isOpen: null, makerId: 'usr_admin1', factors: [], questions: [],
+      features: IMPORTED.map(([key, name, group, dataType], i) => ({ key, name, group, dataType, requiredToPublish: false, order: i + 1 })) });
+    const r = await upgradeCategoryTemplates({ apply: true, forms: ['HEALTH'] });
+    const u = r.upgraded[0]!;
+    expect(u).toMatchObject({ type: 'Health', from: 2, to: 3 });
+    expect(u.matched).toHaveLength(18);
+    expect(u.matched).toEqual(expect.arrayContaining([{ default: 'inpatient', keptAs: 'in_patient_hospitalisation' }, { default: 'ped_wait', keptAs: 'pre_existing_disease_waiting_period' }, { default: 'ambulance', keptAs: 'road_ambulance' }, { default: 'exclusions', keptAs: 'key_exclusions' }]));
+    expect([...u.retyped].sort()).toEqual(['in_patient_hospitalisation', 'restore_recharge_benefit', 'road_ambulance']);
+    expect(u.added).toHaveLength(19);
+    expect(u.added).not.toEqual(expect.arrayContaining(['inpatient', 'ped_wait', 'room_rent']));
+    const v3 = (await TemplateVersion.findOne({ typeId, status: 'ACTIVE' }).lean())!;
+    expect(v3.features).toHaveLength(47); // 39 defaults, 20 of them kept under the imported keys, + 8 of the import's own
+    const keys = v3.features.map((x) => x.key);
+    expect(new Set(keys).size).toBe(47);
+    for (const k of IMPORTED.map((x) => x[0])) expect(keys).toContain(k); // every imported key is kept: products' values still show
+    expect(v3.features.find((x) => x.key === 'road_ambulance')).toMatchObject({ name: 'Road ambulance', dataType: 'Text' });
+    expect(v3.features.find((x) => x.key === 'pre_existing_disease_waiting_period')!.dataType).toBe('Months');
+    expect(v3.features.find((x) => x.key === 'opd_cover')!.dataType).toBe('Yes/No'); // same key, not a v1 retype: left as it is
+    expect(keys.slice(-8)).toEqual(['newborn_cover', 'disease_wise_sub_limits', 'deductible', 'lifelong_renewal', 'claim_settlement_ratio', 'claim_settlement_ratio_year', 'network_hospitals_count', 'cashless_treatment']);
+    expect((await upgradeCategoryTemplates({ apply: true, forms: ['HEALTH'] })).skipped).toEqual([{ type: 'Health', reason: 'already up to date' }]);
+  });
+
+  it('a feature with the default\'s name under another key is matched too', async () => {
+    await ensureStartingTypes();
+    const typeId = (await InsuranceType.findOne({ ownerAccountId: null, name: 'Health' }).lean<{ _id: string }>())!._id;
+    await TemplateVersion.create({ typeId, number: 1, status: 'ACTIVE', isOpen: null, makerId: 'usr_admin1', factors: [], questions: [],
+      features: [{ key: 'wellness_prog', name: 'Wellness Programme', group: 'Benefits', dataType: 'Text', requiredToPublish: false, order: 1 }] });
+    const u = (await upgradeCategoryTemplates({ apply: true, forms: ['HEALTH'] })).upgraded[0]!;
+    expect(u.matched).toEqual([{ default: 'wellness', keptAs: 'wellness_prog' }]);
+    expect(u.added).not.toContain('wellness');
+  });
+
+  it('the brochure checks read the ranges of imported keys: post-hospitalisation "5" is flagged', async () => {
+    const { vetValue } = await import('../src/modules/catalogue/brochureVet.js');
+    expect(vetValue({ key: 'post_hospitalisation_cover', name: 'Post-hospitalisation cover', dataType: 'Days' }, '5', 'exceeding 5 days').check).toMatch(/unusual/);
+  });
+});

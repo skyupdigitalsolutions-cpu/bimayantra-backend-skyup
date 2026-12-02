@@ -16,6 +16,7 @@ import { audit } from '../audit/audit.service.js';
 import { InsuranceType, TemplateVersion, type FACTOR_SOURCES, type FEATURE_GROUPS, type DATA_TYPES, type TemplateDoc } from './types.model.js';
 import { formOfType, type ProductFormCode } from './productForms.js';
 import { ensureStartingTypes } from './types.service.js';
+import { FEATURE_ALIASES, sameFeatureName } from './featureAliases.js';
 
 type Group = (typeof FEATURE_GROUPS)[number];
 type DataType = (typeof DATA_TYPES)[number];
@@ -375,7 +376,7 @@ type TplFeature = { key: string; name: string; group: Group; dataType: DataType;
  */
 export async function upgradeCategoryTemplates(opts: { apply: boolean; forms?: ProductFormCode[]; makerId?: string }) {
   const forms = opts.forms ?? ['HEALTH', 'HOME', 'TRAVEL', 'TERM_LIFE'];
-  const report: { apply: boolean; upgraded: Array<{ type: string; form: string; from: number; to: number; added: string[]; retyped: string[] }>; skipped: Array<{ type: string; reason: string }> } = { apply: opts.apply, upgraded: [], skipped: [] };
+  const report: { apply: boolean; upgraded: Array<{ type: string; form: string; from: number; to: number; added: string[]; retyped: string[]; matched: Array<{ default: string; keptAs: string }> }>; skipped: Array<{ type: string; reason: string }> } = { apply: opts.apply, upgraded: [], skipped: [] };
   const types = await InsuranceType.find({ ownerAccountId: null }, { name: 1, productForm: 1 }).sort({ name: 1 }).lean<Array<{ _id: string; name: string; productForm?: string | null }>>();
   for (const t of types) {
     const form = formOfType(t);
@@ -387,17 +388,34 @@ export async function upgradeCategoryTemplates(opts: { apply: boolean; forms?: P
     if (await TemplateVersion.exists({ typeId: t._id, isOpen: true })) { report.skipped.push({ type: t.name, reason: 'a template draft is open: publish or discard it first' }); continue; }
     const have = new Map<string, TplFeature>(live.features.map((f) => [f.key, { key: f.key, name: f.name, group: f.group as Group, dataType: f.dataType as DataType, requiredToPublish: !!f.requiredToPublish, help: f.help ?? null }]));
     const retype = RETYPED[form.code] ?? {};
-    const added: string[] = []; const retyped: string[] = [];
+    const aliases = FEATURE_ALIASES[form.code] ?? {};
+    const added: string[] = []; const retyped: string[] = []; const matched: Array<{ default: string; keptAs: string }> = [];
     const merged: TplFeature[] = [];
+    const used = new Set<string>();
     for (const d of def.features) {
-      const cur = have.get(d.key);
-      if (!cur) { added.push(d.key); merged.push({ key: d.key, name: d.name, group: d.group as Group, dataType: d.dataType as DataType, requiredToPublish: d.requiredToPublish, help: d.help }); continue; }
-      const change = retype[d.key] !== undefined && cur.dataType === retype[d.key] && cur.dataType !== d.dataType;
-      if (change) retyped.push(d.key);
-      merged.push({ ...cur, ...(change ? { name: d.name, dataType: d.dataType as DataType, help: d.help } : {}) });
+      const sameKey = have.get(d.key);
+      if (sameKey && !used.has(d.key)) {
+        used.add(d.key);
+        const change = retype[d.key] !== undefined && sameKey.dataType === retype[d.key] && sameKey.dataType !== d.dataType;
+        if (change) retyped.push(d.key);
+        merged.push({ ...sameKey, ...(change ? { name: d.name, dataType: d.dataType as DataType, help: d.help } : {}) });
+        continue;
+      }
+      // Q172: the same benefit under another key (an imported template): keep its key, name and flags, so products'
+      // values still show; a limit kept as a number or Yes/No becomes Text when the default is Text (always shows)
+      const other = [...have.values()].find((f) => !used.has(f.key) && !def.features.some((x) => x.key === f.key) && (aliases[f.key] === d.key || sameFeatureName(f.name, d.name)));
+      if (other) {
+        used.add(other.key);
+        matched.push({ default: d.key, keptAs: other.key });
+        const widen = d.dataType === 'Text' && other.dataType !== 'Text';
+        if (widen) retyped.push(other.key);
+        merged.push({ ...other, ...(widen ? { dataType: 'Text' as DataType } : {}), help: other.help ?? d.help });
+        continue;
+      }
+      added.push(d.key);
+      merged.push({ key: d.key, name: d.name, group: d.group as Group, dataType: d.dataType as DataType, requiredToPublish: d.requiredToPublish, help: d.help });
     }
-    const inDefault = new Set(def.features.map((f) => f.key));
-    for (const f of [...live.features].sort((a, b) => a.order - b.order)) if (!inDefault.has(f.key)) merged.push(have.get(f.key)!);
+    for (const f of [...live.features].sort((a, b) => a.order - b.order)) if (!used.has(f.key)) merged.push(have.get(f.key)!);
     if (!added.length && !retyped.length) { report.skipped.push({ type: t.name, reason: 'already up to date' }); continue; }
     const last = await TemplateVersion.findOne({ typeId: t._id }, { number: 1 }).sort({ number: -1 }).lean<{ number: number }>();
     const to = (last?.number ?? live.number) + 1;
@@ -420,7 +438,7 @@ export async function upgradeCategoryTemplates(opts: { apply: boolean; forms?: P
         throw e;
       }
     }
-    report.upgraded.push({ type: t.name, form: form.code, from: live.number, to, added, retyped });
+    report.upgraded.push({ type: t.name, form: form.code, from: live.number, to, added, retyped, matched });
   }
   return report;
 }
