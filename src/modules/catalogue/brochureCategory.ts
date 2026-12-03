@@ -51,8 +51,12 @@ const TERMS: Record<Family, Terms> = {
     weak: ['travel', 'trip', 'journey', 'airline'],
   },
   PERSONAL_ACCIDENT: {
-    strong: ['accidental death', 'permanent total disab(?:lement|ility)', 'permanent partial disab(?:lement|ility)', 'temporary total disab(?:lement|ility)', 'personal accident', 'weekly (?:benefit|compensation)', 'occupation class'],
-    weak: ['accident', 'disability', 'dismemberment'],
+    strong: ['accidental death', 'permanent total disab(?:lement|ility)', 'permanent partial disab(?:lement|ility)', 'temporary total disab(?:lement|ility)', 'personal accident', 'weekly (?:benefit|compensation)', 'occupation class',
+      // PA v2 (Q175): PA-only words, so a PA brochure from a health insurer (full of hospitalisation and cashless) is a clear call
+      'capital sum insured', 'broken bones?', 'per week', 'prosthe(?:tics?|sis)', '\\b(?:ptd|ppd|ttd)\\b', 'marriage expenses', 'elderly care', 'phalang(?:es?|x)',
+      'education (?:fund|grant)', 'modification of (?:residence|home|house|vehicle)', 'homemaker', 'accident(?:al)? hospital cash', 'income support'],
+    // travel brochures use these too (adventure sports, coma, accidental hospitalisation), so they count less
+    weak: ['accident', 'disability', 'dismemberment', 'adventure sports?', '\\bcoma\\b', 'loan (?:protector|secure)', 'accidental (?:hospitali[sz]ation|opd|out-?patient)'],
   },
   HOME: {
     strong: ['home insurance', 'householder', 'building structure', '(?:home|household) contents', 'burglary', 'earthquake', 'fire and allied', 'reinstatement value', 'alternate accommodation', 'loss of rent', 'dwelling'],

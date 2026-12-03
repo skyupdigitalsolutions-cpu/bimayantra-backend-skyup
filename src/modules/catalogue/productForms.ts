@@ -248,15 +248,31 @@ const FORMS: Record<ProductFormCode, ProductForm> = {
     ],
   },
 
+  // Personal Accident v2 (Dec 2026, OPEN-QUESTIONS Q175): fields common to the SBI General Individual Personal Accident,
+  // Niva Bupa Personal Accident Plan, National Insurance Personal Accident (Individual) and HDFC ERGO Individual
+  // Personal Accident brochures. Policy terms, entry ages and the grace period are shared fields. Keys and option
+  // words of v1 are kept, so saved products stay valid.
   PERSONAL_ACCIDENT: {
     code: 'PERSONAL_ACCIDENT', label: 'Personal accident', entryAges: 'ADULT_CHILD', variantCoverTypes: true,
     labels: STD_LABELS, missing: STD_MISSING,
-    sections: ['Cover', 'Eligibility'],
+    sections: ['Cover', 'Eligibility', 'Discounts', 'Policy terms'],
     fields: [
       { key: 'coverages', label: 'Covers', type: 'CHOICES', section: 'Cover', required: true, options: ['Accidental death', 'Permanent total disability', 'Permanent partial disability', 'Temporary total disability'] },
+      { key: 'coverOptions', label: 'Cover options / tables', type: 'TEXT', section: 'Cover', help: 'e.g. Table I: death; IA: + PTD; II: + PPD; III: + TTD' },
       { key: 'ttdWeeklyBenefit', label: 'Weekly benefit (temporary disability)', type: 'AMOUNT', section: 'Cover' },
+      { key: 'ttdMaxWeeks', label: 'Temporary disability paid for up to (weeks)', type: 'NUMBER', section: 'Cover', min: 1, max: 520 },
+      { key: 'ttdRule', label: 'Temporary disability rule', type: 'TEXT', section: 'Cover', help: 'e.g. 1% of sum insured a week, max ₹20,000; earning members only' },
+      { key: 'worldwideCover', label: 'Worldwide cover', type: 'YES_NO', section: 'Cover' },
       { key: 'incomeMultiple', label: 'Sum insured up to × annual income', type: 'NUMBER', section: 'Eligibility', min: 1, max: 1000 },
+      { key: 'sumInsuredRule', label: 'Sum insured rule', type: 'TEXT', section: 'Eligibility', help: 'e.g. Salaried 20×, self-employed 25× annual income' },
       { key: 'occupationClasses', label: 'Occupation classes accepted', type: 'CHOICES', section: 'Eligibility', options: ['Class I', 'Class II', 'Class III'] },
+      { key: 'familyMembers', label: 'Family members covered', type: 'CHOICES', section: 'Eligibility', options: ['Self', 'Spouse', 'Children', 'Parents', 'Parents-in-law'] },
+      { key: 'dependantSumInsured', label: "Dependants' sum insured", type: 'TEXT', section: 'Eligibility', help: 'e.g. Non-earning spouse 50%, max ₹1 crore; child 25%, max ₹2.5 lakh' },
+      { key: 'childOnlyWithParent', label: 'Children only with a parent', type: 'YES_NO', section: 'Eligibility' },
+      { key: 'familyDiscount', label: 'Family discount', type: 'TEXT', section: 'Discounts', help: 'e.g. 10% for 2 or more members' },
+      { key: 'multiYearDiscount', label: 'Multi-year discount', type: 'TEXT', section: 'Discounts', help: 'e.g. 2 years 7.5%, 3 years 10%' },
+      { key: 'otherDiscounts', label: 'Other discounts', type: 'TEXT', section: 'Discounts', help: 'e.g. Direct 10%; auto-debit 2.5% at renewal' },
+      { key: 'freeLookDays', label: 'Free-look period', type: 'DAYS', section: 'Policy terms', min: 0, max: 60 },
     ],
   },
   // Home v2 (Nov 2026, OPEN-QUESTIONS Q167): fields common to the SBI General Simple Home, ICICI Lombard Home,

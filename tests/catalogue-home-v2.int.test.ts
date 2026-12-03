@@ -145,7 +145,7 @@ describe('upgrade of a live Home template from before (catalogue:upgrade-templat
     expect(by.alternate_accommodation!.dataType).toBe('Text');
     expect(v2!.questions.map((q) => q.key)).toEqual(['cover_for']);
     expect((await upgradeCategoryTemplates({ apply: true, forms: ['HOME'] })).skipped).toEqual([{ type: 'Home', reason: 'already up to date' }]);
-    // the default run covers Health, Home, Travel, Term Life, Motor (Q173) and Life Savings (Q174)
-    expect((await upgradeCategoryTemplates({ apply: false })).skipped.map((s) => s.type).sort()).toEqual(['Health', 'Home', 'Life Savings', 'Motor Private Car', 'Motor Two-wheeler', 'Term Life', 'Travel']);
+    // the default run covers every SkyUp category: Health, Home, Travel, Term Life, Motor (Q173), Life Savings (Q174), Personal Accident (Q175)
+    expect((await upgradeCategoryTemplates({ apply: false })).skipped.map((s) => s.type).sort()).toEqual(['Health', 'Home', 'Life Savings', 'Motor Private Car', 'Motor Two-wheeler', 'Personal Accident', 'Term Life', 'Travel']);
   });
 });

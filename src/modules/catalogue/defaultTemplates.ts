@@ -277,16 +277,37 @@ export const DEFAULT_TEMPLATES: Partial<Record<ProductFormCode, DefaultTemplate>
     ],
     questions: [{ key: 'trip_days', label: 'Trip length', dataType: 'Text', required: true }],
   },
+  // Personal Accident v2 (Dec 2026, OPEN-QUESTIONS Q175): features from the SBI General, Niva Bupa, National Insurance
+  // and HDFC ERGO personal accident brochures (each new one is in at least two). Benefits are "x% of sum insured,
+  // max ₹y", so they are Text; PPD, TTD and children's education become Text too, and the upgrade retypes them on a v1.
   PERSONAL_ACCIDENT: {
     features: [
       { key: 'accidental_death', name: 'Accidental death', group: 'Coverage', dataType: 'Percentage', requiredToPublish: true, help: '% of sum insured' },
       { key: 'ptd', name: 'Permanent total disability', group: 'Coverage', dataType: 'Percentage' },
-      yes('ppd', 'Permanent partial disability', 'Coverage'),
-      yes('ttd', 'Temporary total disability', 'Coverage'),
+      { key: 'ppd', name: 'Permanent partial disability', group: 'Coverage', dataType: 'Text', help: 'e.g. % of sum insured as per the table' },
+      { key: 'ttd', name: 'Temporary total disability', group: 'Coverage', dataType: 'Text', help: 'e.g. 1% of sum insured a week, max ₹20,000, up to 100 weeks' },
       { key: 'medical_expenses', name: 'Accident medical expenses', group: 'Limits and sub-limits', dataType: 'Text' },
-      yes('child_education', 'Children\'s education benefit', 'Benefits'),
+      { key: 'child_education', name: "Children's education benefit", group: 'Benefits', dataType: 'Text', help: 'e.g. 10% of sum insured, max ₹5 lakh' },
       { key: 'cumulative_bonus', name: 'Cumulative bonus', group: 'Benefits', dataType: 'Percentage' },
       { key: 'exclusions', name: 'Main exclusions', group: 'Exclusions', dataType: 'Text' },
+      // New in v2
+      { key: 'adventure_sports', name: 'Adventure sports', group: 'Coverage', dataType: 'Text', help: 'e.g. Death and PTD, non-professional only' },
+      { key: 'hospital_cash', name: 'Hospital daily cash', group: 'Benefits', dataType: 'Text', help: 'e.g. 0.25% of sum insured a day, max ₹5,000, 30 days' },
+      { key: 'accidental_opd', name: 'Accidental OPD', group: 'Benefits', dataType: 'Text', help: 'e.g. Up to 1% of sum insured, max ₹25,000' },
+      { key: 'road_ambulance', name: 'Road ambulance', group: 'Limits and sub-limits', dataType: 'Text', help: 'e.g. Up to ₹25,000' },
+      { key: 'air_ambulance', name: 'Air ambulance', group: 'Limits and sub-limits', dataType: 'Text', help: 'e.g. 20% of sum insured, max ₹5 lakh' },
+      { key: 'mortal_remains', name: 'Transport of mortal remains', group: 'Limits and sub-limits', dataType: 'Text', help: 'e.g. 1% of sum insured, max ₹1 lakh' },
+      { key: 'funeral_expenses', name: 'Funeral / cremation expenses', group: 'Limits and sub-limits', dataType: 'Text', help: 'e.g. 1% of sum insured, max ₹1 lakh' },
+      { key: 'loan_protector', name: 'Loan protector', group: 'Benefits', dataType: 'Text', help: 'e.g. Outstanding loan, up to the sum insured' },
+      { key: 'broken_bones', name: 'Broken bones', group: 'Benefits', dataType: 'Text', help: 'e.g. % of sum insured by fracture, max ₹10 lakh' },
+      { key: 'burns', name: 'Burns', group: 'Benefits', dataType: 'Text', help: 'e.g. % of sum insured by degree, max ₹10 lakh' },
+      { key: 'coma', name: 'Coma', group: 'Benefits', dataType: 'Text', help: 'e.g. Up to the sum insured, max ₹50 lakh' },
+      { key: 'home_vehicle_modification', name: 'Home / vehicle modification', group: 'Benefits', dataType: 'Text', help: 'e.g. 1% of sum insured, max ₹25,000' },
+      { key: 'prosthetics', name: 'Prosthetics', group: 'Benefits', dataType: 'Text', help: 'e.g. Up to ₹1 lakh' },
+      { key: 'marriage_expenses', name: "Children's marriage", group: 'Benefits', dataType: 'Text', help: 'e.g. 20% of sum insured, max ₹10 lakh' },
+      { key: 'elderly_care', name: 'Elderly care', group: 'Benefits', dataType: 'Text', help: 'e.g. Up to ₹10 lakh for dependent parents' },
+      { key: 'family_transport', name: 'Family transport / compassionate visit', group: 'Benefits', dataType: 'Text', help: 'e.g. 2% of sum insured, max ₹50,000' },
+      { key: 'head_spinal_injury', name: 'Head and spinal injury', group: 'Benefits', dataType: 'Text', help: 'e.g. Scans within 3 months, up to ₹50,000' },
     ],
     factors: [
       { key: 'sum_insured', name: 'Sum insured', kind: 'VALUE', source: 'Sum insured', values: ['500000', '1000000', '2500000', '5000000'] },
@@ -398,6 +419,7 @@ const RETYPED: Partial<Record<ProductFormCode, Record<string, DataType>>> = {
   MOTOR_CAR: { zero_dep: 'Yes/No', ncb_protect: 'Yes/No', roadside: 'Yes/No', pa_passengers: 'Yes/No' }, // Q173: add-on limits
   MOTOR_TWO_WHEELER: { zero_dep: 'Yes/No', ncb_protect: 'Yes/No', roadside: 'Yes/No', pa_passengers: 'Yes/No' },
   LIFE_SAVINGS: { death_benefit: 'Yes/No', accidental_death_rider: 'Yes/No', waiver_of_premium: 'Yes/No', loan_facility: 'Yes/No' }, // Q174
+  PERSONAL_ACCIDENT: { ppd: 'Yes/No', ttd: 'Yes/No', child_education: 'Yes/No' }, // Q175: formulas
 };
 
 type TplFeature = { key: string; name: string; group: Group; dataType: DataType; requiredToPublish: boolean; help: string | null };
@@ -413,7 +435,7 @@ type TplFeature = { key: string; name: string; group: Group; dataType: DataType;
  * were built on until their next edit (AC-P21-1); published versions are never changed.
  */
 export async function upgradeCategoryTemplates(opts: { apply: boolean; forms?: ProductFormCode[]; makerId?: string }) {
-  const forms = opts.forms ?? ['HEALTH', 'HOME', 'TRAVEL', 'TERM_LIFE', 'MOTOR_CAR', 'MOTOR_TWO_WHEELER', 'LIFE_SAVINGS'];
+  const forms = opts.forms ?? ['HEALTH', 'HOME', 'TRAVEL', 'TERM_LIFE', 'MOTOR_CAR', 'MOTOR_TWO_WHEELER', 'LIFE_SAVINGS', 'PERSONAL_ACCIDENT'];
   const report: { apply: boolean; upgraded: Array<{ type: string; form: string; from: number; to: number; added: string[]; retyped: string[]; matched: Array<{ default: string; keptAs: string }> }>; skipped: Array<{ type: string; reason: string }> } = { apply: opts.apply, upgraded: [], skipped: [] };
   const types = await InsuranceType.find({ ownerAccountId: null }, { name: 1, productForm: 1 }).sort({ name: 1 }).lean<Array<{ _id: string; name: string; productForm?: string | null }>>();
   for (const t of types) {
