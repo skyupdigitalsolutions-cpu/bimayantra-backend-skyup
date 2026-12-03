@@ -5,6 +5,8 @@ import { app, as, err, newMobile, registerAdvisor, resetState, startTestEnv, sto
 import { istToday } from '../src/lib/clock.js';
 import { Insurer } from '../src/modules/insurers/insurer.model.js';
 import { InsuranceType, TemplateVersion } from '../src/modules/catalogue/types.model.js';
+import { InsurerMapping } from '../src/modules/insurers/mapping.model.js';
+import { Comparison } from '../src/modules/quotations/comparisons.service.js';
 
 beforeAll(startTestEnv);
 afterAll(stopTestEnv);
@@ -118,5 +120,54 @@ describe('P-30 comparison quotations', () => {
     const c = (await draft(w, [w.p1, w.p2])).data;
     const u = await w.A.put(`/comparisons/${c.id}`, { version: c.version, inputs: { ...w.inputs, typeId: motor._id }, options: [{ productId: w.p1 }, { productId: w.p2 }] });
     expect(err(await w.A.post(`/comparisons/${u.body.data.id}/generate`, {}))).toMatchObject({ status: 400 });
+  });
+});
+
+describe('Q176: a quotation from a comparison opens on the Riders step', () => {
+  /** A comparison of Alpha Plus (with riders) and Beta Silver, generated, with the customer's choice saved. */
+  async function chosen(productKey: 'plus' | 'p2' = 'plus') {
+    const w = await world();
+    const plus = (await w.A.post('/my-products', { insurerId: (await Insurer.findOne({ shortCode: 'ALPHA' }).lean())!._id, typeId: w.typeId, code: 'ALPHA-PLUS', data: { uin: 'UINALPHAPLUS', launchDate: '01-01-2026', adultMin: 18, adultMax: 75,
+      coversChildren: true, childMin: 0, childMax: 25, sumInsured: { options: [500000] }, policyTerms: [1], taxPercent: 18, pricingMode: 'RATE_TABLE', name: 'Alpha Plus',
+      addOns: [{ name: 'OPD cover', priceType: 'PERCENT', value: 10 }, { name: 'Room upgrade', priceType: 'FIXED', value: 1200 }] } })).body.data;
+    await w.A.post(`/products/${plus.id}/prices`, { effectiveFrom: day(0), taxPercent: 18, rows: [{ factors: { age: '0-35' }, basePremium: 9000 }, { factors: { age: '36-75' }, basePremium: 16000 }] });
+    const start = (await w.A.post('/comparisons', { customerId: w.cus.id })).body.data;
+    const c = (await w.A.put(`/comparisons/${start.id}`, { version: start.version, inputs: w.inputs, options: [{ productId: plus.id, riders: ['OPD cover'] }, { productId: w.p2 }] })).body.data;
+    expect((await w.A.post(`/comparisons/${c.id}/generate`, {})).status).toBe(200);
+    const cur = (await w.A.get(`/comparisons/${c.id}`)).body.data;
+    const productId = productKey === 'plus' ? plus.id : w.p2;
+    expect((await w.A.post(`/comparisons/${c.id}/choose`, { version: cur.version, productId })).status).toBe(200);
+    return { ...w, c, plus: plus.id as string, productId };
+  }
+
+  it('customer, type, insurer, product, people, sum insured, term and start date are done; the option\'s riders are ticked', async () => {
+    const w = await chosen();
+    const q = (await w.A.post(`/comparisons/${w.c.id}/create-quotation`, {})).body.data;
+    expect(q).toMatchObject({ status: 'DRAFT', step: 7, calc: null }); // P-27 step 7 = Riders
+    expect(q.inputs).toMatchObject({ typeId: w.typeId, productId: w.plus, people: w.inputs.people, sumInsured: 500000, policyTerm: 1, riders: ['OPD cover'] });
+    expect(q.inputs.insurerId).toBeTruthy();
+    // the advisor goes on from Riders: Premium is worked out with the rider
+    const next = await w.A.patch(`/quotations/${q.id}`, { version: q.version, step: 8, inputs: { riders: ['OPD cover', 'Room upgrade'] } });
+    expect(next.body.error ?? null).toBeNull();
+    const calc = (await w.A.post(`/quotations/${q.id}/calculate`, {})).body.data;
+    expect(calc.calc.breakdown.final).toBeGreaterThan(0);
+  });
+
+  it('a start date that has passed since the comparison moves to today', async () => {
+    const w = await chosen();
+    const yesterday = (() => { const d = new Date(`${istToday()}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); })();
+    await Comparison.updateOne({ _id: w.c.id }, { $set: { 'inputs.startDate': yesterday } });
+    const q = (await w.A.post(`/comparisons/${w.c.id}/create-quotation`, {})).body.data;
+    expect(q).toMatchObject({ step: 7 });
+    expect(q.inputs.startDate).toBe(istToday());
+  });
+
+  it('a step that no longer passes (the insurer\'s agent code was removed) opens there, with everything else filled in', async () => {
+    const w = await chosen('p2');
+    await InsurerMapping.updateMany({ accountId: w.adv.user.accountId, agentCode: 'AG-BETA' }, { $set: { status: 'INACTIVE' } });
+    const r = await w.A.post(`/comparisons/${w.c.id}/create-quotation`, {});
+    expect(r.status).toBe(201);
+    expect(r.body.data).toMatchObject({ status: 'DRAFT', step: 4 }); // P-27 step 4 = Insurer
+    expect(r.body.data.inputs).toMatchObject({ productId: w.p2, sumInsured: 500000, people: w.inputs.people });
   });
 });

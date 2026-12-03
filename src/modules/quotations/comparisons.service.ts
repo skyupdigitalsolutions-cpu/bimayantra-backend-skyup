@@ -293,9 +293,18 @@ export async function choose(ctx: AuthContext, id: string, b: { version: number;
   return { comparison: view(u), params: { Customer: (u.snapshot as { customer: { name: string } }).customer.name, product: name } };
 }
 
+/** P-27 step of a check's field: the step the advisor fixes it on (1 customer … 6 details). */
+const stepOfField = (field: string) => (field === 'customerId' ? 1 : field === 'typeId' ? 3 : field === 'insurerId' ? 4 : field === 'productId' || field === 'variantId' ? 5 : 6);
+/** P-27 step 7: riders, the first step the comparison has not settled. */
+const RIDERS_STEP = 7;
+
 /**
  * Create quotation (AC-P30-3): a separate, separately numbered P-27 quotation with the chosen product and the same inputs.
  * The full P-27 checks run; the premium is never copied — P-27 calculates it. Retrying is safe.
+ * Q176 (client report, Dec 2026): what the comparison settled (customer, type, insurer, product, people, sum insured,
+ * term, start date, answers) is not asked again: the draft opens on the Riders step with the option's riders ticked.
+ * A start date that has passed since the comparison moves to today. If an earlier step no longer passes (a mapping that
+ * lapsed, a product withdrawn), the draft opens on that step instead, with everything else filled in.
  */
 export async function createQuotation(ctx: AuthContext, id: string, req: Request) {
   const c = await load(ctx, id);
@@ -305,8 +314,11 @@ export async function createQuotation(ctx: AuthContext, id: string, req: Request
   const pc = await quotationContext(ctx, { customerId: c.customerId }, { productId: opt.productId });
   const q = await startQuotation(ctx, c.customerId, req);
   const inputs: Inputs = { ...(c.inputs as Inputs), productId: opt.productId, insurerId: pc.product?.insurerId, riders: opt.riders ?? [], override: opt.override ?? null, discount: opt.discount ?? null, manual: opt.manual ?? null, ...extras(opt) };
+  if (inputs.startDate && inputs.startDate < istToday()) inputs.startDate = istToday();
+  const problems = quotationChecks(ctx, await quotationContext(ctx, { customerId: c.customerId }, inputs), inputs, RIDERS_STEP - 1);
+  const step = problems.length ? stepOfField(problems[0]!.field) : RIDERS_STEP;
   let saved;
-  try { saved = await saveQuotation(ctx, q.id, { version: q.version, step: 8, inputs }, req); }
+  try { saved = await saveQuotation(ctx, q.id, { version: q.version, step, inputs }, req); }
   catch { saved = quotationView((await Quotation.findById(q.id).lean())!); } // the draft keeps its inputs; P-27 shows what to fix
   await Comparison.updateOne({ _id: id }, { $addToSet: { linkedQuotationIds: q.id } });
   await audit({ entity: 'comparison', entityId: id, action: 'COMPARISON_QUOTATION_CREATED', after: { quotationId: q.id } }, { req });
