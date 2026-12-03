@@ -304,6 +304,14 @@ function run(jobId: string, templateId: string, bytes: Buffer, mime: string, ctx
           extra = { ...extra, details: merged.details as never, variants: merged.variants as never, suggestions: merged.suggestions as never };
         }
       }
+      // Q174: the UIN the brochure gives as the product's own name wins over another product's UIN the AI may take
+      {
+        const own = read.pages.map((pg) => ({ v: namedProductUin(pg.text), pg })).find((x) => x.v);
+        const at = (extra.details as Array<{ key: string; value?: string | null; page?: number | null }>).findIndex((d) => d.key === 'uin');
+        if (own && at >= 0 && (extra.details as Array<{ value?: string | null }>)[at]!.value !== own.v) {
+          extra = { ...extra, details: (extra.details as Array<Record<string, unknown>>).map((d, i) => (i === at ? { ...d, value: own.v, page: own.pg.number } : d)) as never };
+        }
+      }
       // Q165: every value checked before anyone sees it: list numbers, headings and wrong units dropped or fixed,
       // unusual values flagged; variant names from the product's own name and junk "other benefits" dropped.
       {
@@ -443,11 +451,23 @@ const mk = (key: string, label: string, value: string | null, confidence: number
  * around the slashes closed up); `loose` (text known to be a UIN, as the AI's answer) also takes the code after "UIN",
  * after the last " - ", or the whole text when it has the shape of a UIN (2427II). Never the product name.
  */
+/**
+ * Q174: the IRDAI line "<Plan> (UIN: 143L076V02) is only the name of the … product" names the product itself. An
+ * earlier UIN can be another product's: IndiaFirst Smart Retirement quotes its annuity plan (143N050V08) first.
+ */
+export function namedProductUin(text: string): string | null {
+  const s = (text ?? '').toUpperCase().replace(/\s+/g, ' ');
+  const m = /\b([A-Z]{3,8}[A-Z0-9]{2,}V\d{5,8}|\d{3}[NL]\d{3}V\d{2})\b[\s)\]]*,?\s*(?:IS|ARE) ONLY THE NAMES? OF\b/.exec(s);
+  return m ? m[1]! : null;
+}
+
 export function extractUin(text: string, loose = false): string | null {
   const s = (text ?? '').toUpperCase().replace(/[\u2010-\u2015]/g, '-');
   // Q170: a rider's UIN (B after the insurer's number: 117B022V03) is never the product's
   const rider = (u: string) => /^\d{3}B\d{3}V\d{2}$/.test(u);
   const ok = (v: string | undefined) => { const u = (v ?? '').replace(/\s+/g, ''); return u.length >= UIN_MIN && u.length <= UIN_MAX && UIN_RE.test(u) && !rider(u) ? u : null; };
+  const named = namedProductUin(s);
+  if (named) return named;
   const modern = /\b([A-Z]{3,8}[A-Z0-9]{2,}V\d{5,8})\b/.exec(s);
   if (modern) return modern[1]!;
   // Life products: the insurer's 3-digit number, N (non-linked) or L (linked), 3 digits, V and the version (512N355V01)
@@ -499,6 +519,7 @@ export function readDetails(pages: Page[], form?: ProductForm): Row[] {
   // Q169: current and older IRDA styles, never the product name. A UIN broken across lines ("…/HDFC-ERGOGI/P-" then
   // "T/V.I/124/13-14") is joined first, and a "UIN:" line whose code is on the next line is read with that line.
   const uin = (() => {
+    for (const pg of pages) { const v = namedProductUin(pg.text); if (v) return { v, pg }; } // Q174: the product's own UIN first
     for (const pg of pages) {
       const lines = pg.text.replace(/([/-])[ \t]*\r?\n[ \t]*(?=[A-Za-z0-9])/g, '$1').split(/\r?\n/);
       for (let i = 0; i < lines.length; i++) {

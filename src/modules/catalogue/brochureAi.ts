@@ -22,7 +22,7 @@ export type AiResult = { features: AiValue[]; details: AiValue[]; variants: Arra
 /** The product fields asked for, besides the category's own details (form fields). */
 export const PRODUCT_FIELDS: AiField[] = [
   { key: 'name', label: 'Product name', hint: 'the plan name as printed, without the insurer name' },
-  { key: 'uin', label: 'IRDAI product UIN', hint: 'the code only, as printed after "UIN", never with the product name in front: like HDFHLIP21467V022021, IRDAN144RP0002V01201617, 512N355V01 (life), or the older style IRDA/NL-HLT/HDFC-ERGOGI/PT/V.I/124/13-14; never a rider\'s UIN (117B022V03)' },
+  { key: 'uin', label: 'IRDAI product UIN', hint: 'the code only, as printed after "UIN", never with the product name in front: like HDFHLIP21467V022021, IRDAN144RP0002V01201617, 512N355V01 (life), or the older style IRDA/NL-HLT/HDFC-ERGOGI/PT/V.I/124/13-14; never a rider\'s UIN (117B022V03), and never another product\'s UIN the brochure quotes (an annuity plan used for sample rates): the product\'s own is the one in "<plan> (UIN: …) is only the name of the … product"' },
   { key: 'launchDate', label: 'Launch / effective date', hint: 'YYYY-MM-DD; only a date the brochure gives as launch, effective or w.e.f. date' },
   { key: 'adultMin', label: 'Adult minimum entry age (years)' },
   { key: 'adultMax', label: 'Adult maximum entry age (years)', hint: 'null when the brochure says there is no maximum entry age' },

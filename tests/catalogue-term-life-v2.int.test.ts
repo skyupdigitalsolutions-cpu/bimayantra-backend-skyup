@@ -38,7 +38,7 @@ async function world() {
 }
 
 describe('Term Life product details (Q170)', () => {
-  it('the Term Life form has the new fields; required ones are unchanged; Life Savings is not changed', async () => {
+  it('the Term Life form has the new fields; required ones are unchanged; Life Savings keeps its own payment options', async () => {
     const w = await world();
     const form = (await w.A.get(`/my-products/types/${w.types['Term Life']}/template`)).body.data.form;
     expect(form.sections).toEqual(['Premium', 'Eligibility', 'Benefit']);
@@ -48,7 +48,7 @@ describe('Term Life product details (Q170)', () => {
     expect(form.fields.find((f: { key: string }) => f.key === 'payoutOptions').options).toEqual(expect.arrayContaining(['Instalments', 'Lump sum + instalments']));
     const savings = productForm('LIFE_SAVINGS');
     expect(savings.fields.find((f) => f.key === 'premiumPaymentOptions')!.options).toEqual(['Regular pay', 'Limited pay', 'Single pay']);
-    expect(savings.fields.map((f) => f.key)).not.toContain('femaleRates');
+    expect(savings.fields.map((f) => f.key)).not.toContain('payoutOptions'); // Life Savings has its own fields (Q174)
   });
 
   it('an SBI-like term product publishes with its details, in the form\'s order', async () => {
@@ -77,7 +77,7 @@ describe('Term Life product details (Q170)', () => {
 });
 
 describe('Term Life features (Q170)', () => {
-  it('a new Term Life template has the brochure features; Life Savings keeps the shared life features', async () => {
+  it('a new Term Life template has the brochure features; Life Savings has its own list', async () => {
     await seedCategoryTemplates({ apply: true });
     const tplOf = async (name: string) => {
       const typeId = (await InsuranceType.findOne({ ownerAccountId: null, name }).lean<{ _id: string }>())!._id;
@@ -92,7 +92,7 @@ describe('Term Life features (Q170)', () => {
     expect(term.features.filter((f) => f.requiredToPublish).map((f) => f.key).sort()).toEqual(['death_benefit', 'exclusions']);
     const savings = await tplOf('Life Savings');
     const sv = Object.fromEntries(savings.features.map((f) => [f.key, f]));
-    expect(sv.death_benefit!.dataType).toBe('Yes/No');
+    expect(sv.death_benefit!.dataType).toBe('Text'); // Life Savings v2 (Q174)
     expect(Object.keys(sv)).not.toContain('ci_waiting');
   });
 
@@ -121,7 +121,7 @@ describe('upgrade of a live Term Life template from before (catalogue:upgrade-te
     const tobacco = { key: 'tobacco', label: 'Does the person use tobacco?', dataType: 'Text', required: true };
     const v1 = await TemplateVersion.create({ typeId: termId, number: 1, status: 'ACTIVE', isOpen: null, makerId: 'system:seed', questions: [tobacco], factors: [], features: v1Features });
     const sav = await TemplateVersion.create({ typeId: savingsId, number: 1, status: 'ACTIVE', isOpen: null, makerId: 'system:seed', questions: [], factors: [], features: v1Features });
-    const r = await upgradeCategoryTemplates({ apply: true }); // the default run: Health, Home, Travel and Term Life
+    const r = await upgradeCategoryTemplates({ apply: true, forms: ['TERM_LIFE'] }); // Term Life only (the default run also upgrades Life Savings since Q174)
     expect(r.upgraded.map((u) => u.type)).toEqual(['Term Life']);
     expect(r.upgraded[0]).toMatchObject({ form: 'TERM_LIFE', from: 1, to: 2 });
     expect([...r.upgraded[0]!.retyped].sort()).toEqual(['accidental_death_rider', 'death_benefit', 'waiver_of_premium']);

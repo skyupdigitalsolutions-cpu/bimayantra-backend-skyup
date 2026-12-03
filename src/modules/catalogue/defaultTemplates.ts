@@ -81,19 +81,6 @@ const MOTOR = (cc: string[], vehicle: 'car' | 'two-wheeler'): DefaultTemplate =>
   ],
 });
 
-const LIFE_FEATURES: F[] = [
-  yes('death_benefit', 'Death benefit', 'Coverage', true),
-  yes('terminal_illness', 'Terminal illness benefit', 'Benefits'),
-  yes('accidental_death_rider', 'Accidental death rider', 'Benefits'),
-  yes('critical_illness_rider', 'Critical illness rider', 'Benefits'),
-  yes('waiver_of_premium', 'Waiver of premium', 'Benefits'),
-  { key: 'grace_period', name: 'Grace period', group: 'Waiting periods', dataType: 'Days' },
-  { key: 'free_look', name: 'Free-look period', group: 'Waiting periods', dataType: 'Days' },
-  { key: 'suicide_exclusion', name: 'Suicide exclusion period', group: 'Exclusions', dataType: 'Months' },
-  { key: 'claim_settlement', name: 'Claim settlement ratio', group: 'Other', dataType: 'Percentage' },
-  yes('tax_benefit', 'Tax benefit (80C / 10(10D))', 'Other'),
-];
-
 export const DEFAULT_TEMPLATES: Partial<Record<ProductFormCode, DefaultTemplate>> = {
   // Health v2 (Nov 2026, OPEN-QUESTIONS Q162): features from the ICICI Health Elite Plus, Care Classic and Corona Kavach
   // brochures. Limits that are formulas ("1% of SI, max ₹10,000") are Text, so the brochure's own words fit.
@@ -151,7 +138,7 @@ export const DEFAULT_TEMPLATES: Partial<Record<ProductFormCode, DefaultTemplate>
     ],
     questions: [],
   },
-  // Term Life v2 (Dec 2026, OPEN-QUESTIONS Q170): its own list (Life Savings keeps LIFE_FEATURES), from the LIC Yuva
+  // Term Life v2 (Dec 2026, OPEN-QUESTIONS Q170): its own list (Life Savings has its own since Q174), from the LIC Yuva
   // Term, PNB MetLife Mera Term Plan Plus, SBI Life Smart Shield Plus and HDFC Life Click 2 Protect Life brochures.
   // v1 keys keep their group; death benefit, accidental death and waiver of premium become Text (formulas, options).
   TERM_LIFE: {
@@ -192,12 +179,35 @@ export const DEFAULT_TEMPLATES: Partial<Record<ProductFormCode, DefaultTemplate>
     ],
     questions: [{ key: 'tobacco', label: 'Does the person use tobacco?', dataType: 'Text', required: true }],
   },
+  // Life Savings v2 (Dec 2026, OPEN-QUESTIONS Q174): its own list, from the Kotak SmartLife, IndusInd Nippon Life Smart
+  // Savings and IndiaFirst Life Smart Retirement brochures (traditional, ULIP and ULIP pension). Formulas and options
+  // (death benefit, loans) are Text; v1 keys are kept and the upgrade retypes them on a live v1.
   LIFE_SAVINGS: {
     features: [
-      ...LIFE_FEATURES,
+      { key: 'death_benefit', name: 'Death benefit', group: 'Coverage', dataType: 'Text', requiredToPublish: true, help: 'e.g. Higher of 11× annual premium, sum assured, 105% of premiums paid' },
+      yes('terminal_illness', 'Terminal illness benefit', 'Benefits'),
+      { key: 'accidental_death_rider', name: 'Accidental death rider', group: 'Benefits', dataType: 'Text', help: 'e.g. Extra lump sum, up to the base sum assured' },
+      yes('critical_illness_rider', 'Critical illness rider', 'Benefits'),
+      { key: 'waiver_of_premium', name: 'Waiver of premium', group: 'Benefits', dataType: 'Text', help: 'e.g. Built-in on death under Retire Secure; rider on disability' },
+      { key: 'grace_period', name: 'Grace period', group: 'Waiting periods', dataType: 'Days' },
+      { key: 'free_look', name: 'Free-look period', group: 'Waiting periods', dataType: 'Days' },
+      { key: 'suicide_exclusion', name: 'Suicide exclusion period', group: 'Exclusions', dataType: 'Months' },
+      { key: 'claim_settlement', name: 'Claim settlement ratio', group: 'Other', dataType: 'Percentage' },
+      yes('tax_benefit', 'Tax benefit (80C / 10(10D))', 'Other'),
       { key: 'guaranteed_additions', name: 'Guaranteed additions', group: 'Benefits', dataType: 'Text' },
-      yes('loan_facility', 'Loan against policy', 'Benefits'),
+      { key: 'loan_facility', name: 'Loan against policy', group: 'Benefits', dataType: 'Text', help: 'e.g. Up to 50% of surrender value; 9.4% interest' },
       { key: 'surrender_after', name: 'Surrender allowed after', group: 'Waiting periods', dataType: 'Years' },
+      // New in v2
+      { key: 'cash_bonus', name: 'Cash bonus / income payout', group: 'Benefits', dataType: 'Text', help: 'e.g. Yearly or monthly from the end of year 1 (not guaranteed)' },
+      { key: 'paid_up_additions', name: 'Paid-up additions', group: 'Benefits', dataType: 'Text', help: 'e.g. Bonus buys extra cover; cash it up to 6 times a year' },
+      yes('terminal_bonus', 'Terminal bonus', 'Benefits'),
+      { key: 'loyalty_additions', name: 'Loyalty additions', group: 'Benefits', dataType: 'Text', help: 'e.g. Every 5 years from year 10, % of the yearly premium' },
+      { key: 'wealth_boosters', name: 'Wealth boosters', group: 'Benefits', dataType: 'Text', help: 'e.g. % of the average fund value, from year 6' },
+      yes('return_of_mortality', 'Return of mortality charges', 'Benefits'),
+      { key: 'partial_withdrawal', name: 'Partial withdrawals', group: 'Benefits', dataType: 'Text', help: 'e.g. From year 6; 2 free a year' },
+      yes('reduced_paid_up', 'Reduced paid-up on stopping premiums', 'Other'),
+      { key: 'revival_period', name: 'Revival period', group: 'Waiting periods', dataType: 'Years' },
+      { key: 'surrender_value', name: 'Surrender value', group: 'Other', dataType: 'Text', help: 'e.g. 30% of premiums in year 2, rising to 90%' },
     ],
     factors: [
       { key: 'proposer_age', name: 'Age of the proposer', kind: 'BAND', source: 'Age of the proposer', bands: [{ from: 0, to: 30 }, { from: 31, to: 45 }, { from: 46, to: 65 }] },
@@ -387,6 +397,7 @@ const RETYPED: Partial<Record<ProductFormCode, Record<string, DataType>>> = {
   TERM_LIFE: { death_benefit: 'Yes/No', accidental_death_rider: 'Yes/No', waiver_of_premium: 'Yes/No' }, // Q170: formulas and options
   MOTOR_CAR: { zero_dep: 'Yes/No', ncb_protect: 'Yes/No', roadside: 'Yes/No', pa_passengers: 'Yes/No' }, // Q173: add-on limits
   MOTOR_TWO_WHEELER: { zero_dep: 'Yes/No', ncb_protect: 'Yes/No', roadside: 'Yes/No', pa_passengers: 'Yes/No' },
+  LIFE_SAVINGS: { death_benefit: 'Yes/No', accidental_death_rider: 'Yes/No', waiver_of_premium: 'Yes/No', loan_facility: 'Yes/No' }, // Q174
 };
 
 type TplFeature = { key: string; name: string; group: Group; dataType: DataType; requiredToPublish: boolean; help: string | null };
@@ -402,7 +413,7 @@ type TplFeature = { key: string; name: string; group: Group; dataType: DataType;
  * were built on until their next edit (AC-P21-1); published versions are never changed.
  */
 export async function upgradeCategoryTemplates(opts: { apply: boolean; forms?: ProductFormCode[]; makerId?: string }) {
-  const forms = opts.forms ?? ['HEALTH', 'HOME', 'TRAVEL', 'TERM_LIFE', 'MOTOR_CAR', 'MOTOR_TWO_WHEELER'];
+  const forms = opts.forms ?? ['HEALTH', 'HOME', 'TRAVEL', 'TERM_LIFE', 'MOTOR_CAR', 'MOTOR_TWO_WHEELER', 'LIFE_SAVINGS'];
   const report: { apply: boolean; upgraded: Array<{ type: string; form: string; from: number; to: number; added: string[]; retyped: string[]; matched: Array<{ default: string; keptAs: string }> }>; skipped: Array<{ type: string; reason: string }> } = { apply: opts.apply, upgraded: [], skipped: [] };
   const types = await InsuranceType.find({ ownerAccountId: null }, { name: 1, productForm: 1 }).sort({ name: 1 }).lean<Array<{ _id: string; name: string; productForm?: string | null }>>();
   for (const t of types) {
