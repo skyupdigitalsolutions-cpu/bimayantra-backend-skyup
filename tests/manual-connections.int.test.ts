@@ -123,6 +123,48 @@ describe('own-app Meta connection with a User or System User token (client repor
   });
 });
 
+describe('own-app Meta token checked when pasted (client report, Dec 2026: a 1-hour token stopped the same day)', () => {
+  const at = (ms: number) => Math.floor((Date.now() + ms) / 1000);
+  const routes = (debug: Record<string, unknown>): Route[] => [...META, [/debug_token/, () => ({ body: { data: debug } })]];
+
+  it('a token that stops working within a week is refused with the time; one without leads_retrieval is refused; a never-expiring one is kept', async () => {
+    const a = await registerAdvisor('Asha Rao');
+    const A = as(a.token);
+    const body = { channel: 'META', name: 'Diwali leads', pageId: PAGE, pageToken: 'EAAB-explorer-token-0123456789', appSecret: 'asha-own-meta-app-secret' };
+    platform(routes({ is_valid: true, type: 'PAGE', expires_at: at(3_600_000), data_access_expires_at: at(90 * 86_400_000), scopes: ['leads_retrieval', 'pages_manage_metadata'] }));
+    const short = await A.post('/campaigns/connections/manual', body);
+    expect(short.status).toBe(400);
+    expect(short.body.error.fields[0]).toMatchObject({ field: 'pageToken', messageId: 'CMP-27' });
+    expect(short.body.error.fields[0].message).toMatch(/stops working on \d{2}-\d{2}-\d{4} \d{2}:\d{2} (AM|PM)/);
+
+    platform(routes({ is_valid: true, type: 'PAGE', expires_at: 0, scopes: ['pages_manage_metadata', 'pages_show_list'] }));
+    expect((await A.post('/campaigns/connections/manual', body)).body.error.fields[0]).toMatchObject({ field: 'pageToken', messageId: 'CMP-28' });
+
+    platform(routes({ is_valid: true, type: 'PAGE', expires_at: 0, data_access_expires_at: 0, scopes: ['leads_retrieval', 'pages_manage_metadata'] }));
+    const ok = await A.post('/campaigns/connections/manual', body);
+    expect(ok.status).toBe(201);
+    expect(ok.body.data.connection.tokenExpiresAt).toBeNull();
+  });
+
+  it('a long-lived token is kept with the day it stops working; a stopped connection takes a new token, which is checked the same way', async () => {
+    const a = await registerAdvisor('Asha Rao');
+    const A = as(a.token);
+    platform(routes({ is_valid: true, expires_at: 0, data_access_expires_at: at(80 * 86_400_000), scopes: ['leads_retrieval'] }));
+    const ok = await A.post('/campaigns/connections/manual', { channel: 'META', name: 'Diwali leads', pageId: PAGE, pageToken: 'EAAB-long-lived-token-0123456789', appSecret: 'asha-own-meta-app-secret' });
+    expect(ok.status).toBe(201);
+    const ends = new Date(ok.body.data.connection.tokenExpiresAt).getTime();
+    expect(Math.abs(ends - (Date.now() + 80 * 86_400_000))).toBeLessThan(60_000);
+    const id = ok.body.data.connection.id;
+    await Connection.updateOne({ _id: id }, { $set: { status: 'RECONNECT_NEEDED', lastError: 'Error validating access token: Session has expired' } });
+    expect((await A.get('/campaigns/connections')).body.data[0]).toMatchObject({ status: 'RECONNECT_NEEDED', lastError: expect.stringContaining('Session has expired') });
+    platform(routes({ is_valid: true, expires_at: at(3_600_000), scopes: ['leads_retrieval'] }));
+    expect((await A.put(`/campaigns/connections/${id}/manual`, { pageToken: 'EAAB-another-short-token-0123456' })).body.error.fields[0]).toMatchObject({ field: 'pageToken', messageId: 'CMP-27' });
+    platform(routes({ is_valid: true, expires_at: 0, scopes: ['leads_retrieval'] }));
+    const up = await A.put(`/campaigns/connections/${id}/manual`, { pageToken: 'EAAB-system-user-token-0123456789' });
+    expect(up.body.data).toMatchObject({ status: 'CONNECTED', lastError: null, tokenExpiresAt: null });
+  });
+});
+
 describe('own-app LinkedIn connection', () => {
   it('registers lead notifications to its own webhook; the challenge and signatures use the advisor’s client secret', async () => {
     const a = await registerAdvisor('Asha Rao');

@@ -131,6 +131,9 @@ export const MESSAGES = {
   'CMP-24': 'This key is already used by another connection. Choose a different key.',
   'CMP-25': 'Use 16 to 100 letters, digits, hyphens or underscores, with no spaces.',
   'CMP-26': 'Connection settings saved.',
+  // own-app Meta token checked when it is pasted (client report, Dec 2026: a 1-hour token stopped the connection the same day)
+  'CMP-27': 'This token stops working on {when}. Use a System User token set to never expire, or a long-lived token (Access Token Debugger → Extend).',
+  'CMP-28': 'This token does not have the leads_retrieval permission, so leads cannot be read. Add it and make the token again.',
   // ── Stage D (change analysis #18, #21, #23, #25) ──
   'DSH-26': 'Follow-up overdue: {name} was due {time}.',
   'CAT-41': 'New in the catalogue: {product} by {insurer}.',

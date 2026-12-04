@@ -59,6 +59,16 @@ export const meta = {
     } catch { /* a Page token, or no right to read it: keep the token as pasted */ }
     return { id: String(j.id ?? pageId), name: String(j.name ?? pageId), token };
   },
+  /**
+   * What Meta says about a token (debug_token; a token may look itself up): when it stops working (0 = never) and its
+   * permissions. Null when Meta will not say: the connection is not blocked on it.
+   */
+  async tokenInfo(token: string): Promise<{ expiresAt: number; dataAccessExpiresAt: number; scopes: string[] | null } | null> {
+    try {
+      const d = (await call(`${graph('debug_token')}?${qs({ input_token: token, access_token: token })}`, { channel: 'META' })).json?.data ?? {};
+      return { expiresAt: Number(d.expires_at ?? 0) || 0, dataAccessExpiresAt: Number(d.data_access_expires_at ?? 0) || 0, scopes: Array.isArray(d.scopes) ? d.scopes.map(String) : null };
+    } catch { return null; }
+  },
   async forms(pageId: string, pageToken: string) {
     const j = (await call(`${graph(`${pageId}/leadgen_forms`)}?${qs({ fields: 'id,name,status', limit: '100', access_token: pageToken })}`, { channel: 'META' })).json;
     return ((j.data ?? []) as Array<{ id: string; name: string; status: string }>).map((f) => ({ id: String(f.id), name: String(f.name), status: String(f.status ?? '') }));

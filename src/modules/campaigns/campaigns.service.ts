@@ -2,7 +2,7 @@ import type { Request } from 'express';
 import { createHmac, randomBytes } from 'node:crypto';
 import { cfgNum } from '../../config/cfg.js';
 import { env } from '../../config/env.js';
-import { clock } from '../../lib/clock.js';
+import { clock, istDateTime } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import { msg } from '../../lib/messages.js';
 import { isDuplicateKey, withTx } from '../../lib/mongo.js';
@@ -52,7 +52,7 @@ export async function connectionByKey(key: string | undefined | null, channel: C
 const hookUrl = (c: { _id: string; channel: string }) => `${process.env.PUBLIC_API_URL ?? 'http://localhost:4000'}/v1/hooks/${c.channel === 'GOOGLE' ? 'google' : 'website'}`;
 const view = (c: ConnectionDoc) => ({
   id: c._id, channel: c.channel, name: c.name, status: c.status, keyLast4: c.keyLast4, pipelineId: c.pipelineId, lastLeadAt: c.lastLeadAt, createdAt: c.createdAt,
-  mode: (c as { mode?: string }).mode ?? 'OAUTH', formFilter: (c as { formFilter?: string[] }).formFilter ?? [], lastError: c.lastError ?? null,
+  mode: (c as { mode?: string }).mode ?? 'OAUTH', formFilter: (c as { formFilter?: string[] }).formFilter ?? [], lastError: c.lastError ?? null, tokenExpiresAt: (c as { tokenExpiresAt?: Date | null }).tokenExpiresAt ?? null,
   webhookUrl: (c as { mode?: string }).mode === 'MANUAL' ? manualHookUrl(c) : hookUrl(c),
   defaultStatus: extrasOf(c).defaultStatus ?? 'NEW', adSetName: extrasOf(c).adSetName ?? null, parentCampaign: extrasOf(c).parentCampaign ?? null,
   category: extrasOf(c).category ?? null, contactPageUrl: extrasOf(c).contactPageUrl ?? null, campaignFilter: extrasOf(c).campaignFilter ?? [],
@@ -608,10 +608,11 @@ export async function connectManual(ctx: AuthContext, b: ConnDetails & {
   if (b.channel === 'META') {
     let page;
     try { page = await meta.page(sourceId, b.pageToken!); } catch (e) { throw AppError.field('pageToken', 'CMP-22', { reason: (e as Error).message.slice(0, 160) }); }
+    const tokenExpiresAt = await checkMetaToken(page.token);
     // a User / System User token pasted: page.token is the Page's own token, which Meta needs for leads
     try { await meta.subscribe(sourceId, page.token); } catch (e) { throw AppError.field('pageToken', 'CMP-23', { reason: (e as Error).message.slice(0, 160) }); }
     verifyToken = (b.verifyToken ?? '').trim() || randomBytes(18).toString('base64url');
-    conn.set({ tokenEnc: encryptField(page.token), sources: [{ id: page.id, name: page.name, tokenEnc: encryptField(page.token), subscribed: true }], appSecretEnc: encryptField(b.appSecret!), verifyTokenEnc: encryptField(verifyToken) });
+    conn.set({ tokenExpiresAt, tokenEnc: encryptField(page.token), sources: [{ id: page.id, name: page.name, tokenEnc: encryptField(page.token), subscribed: true }], appSecretEnc: encryptField(b.appSecret!), verifyTokenEnc: encryptField(verifyToken) });
   } else {
     conn.set({ tokenEnc: encryptField(b.accessToken!), sources: [{ id: sourceId, name: sourceId, subscribed: true }], appSecretEnc: encryptField(b.clientSecret!) });
     try { await linkedin.subscribe(sourceId, b.accessToken!, manualHookUrl(conn.toObject() as ConnectionDoc)); } catch (e) { throw AppError.field('accessToken', 'CMP-22', { reason: (e as Error).message.slice(0, 160) }); }
@@ -621,6 +622,23 @@ export async function connectManual(ctx: AuthContext, b: ConnDetails & {
   await audit({ entity: 'campaign', entityId: conn._id, action: 'CAMPAIGN_CONNECTED', after: { channel: b.channel, mode: 'MANUAL', source: sourceId, forms: (b.formIds ?? []).length } }, { req });
   const c = conn.toObject() as ConnectionDoc;
   return { connection: view(c), webhookUrl: manualHookUrl(c), verifyToken };
+}
+
+/**
+ * A pasted Meta token is checked before it is kept (client report, Dec 2026: a Graph API Explorer token, good for about an
+ * hour, connected and then stopped the same day as "Reconnect needed"). A token that stops working within a week, or
+ * that cannot read leads, is refused with the reason. When Meta will not say, the token is not blocked on it.
+ * Returns when it stops working (null = never or unknown), kept as tokenExpiresAt.
+ */
+const SOON_MS = 7 * 86_400_000;
+async function checkMetaToken(token: string): Promise<Date | null> {
+  const info = await meta.tokenInfo(token);
+  if (!info) return null;
+  const ends = [info.expiresAt, info.dataAccessExpiresAt].filter((n) => n > 0).map((n) => n * 1000);
+  const first = ends.length ? Math.min(...ends) : null;
+  if (first !== null && first < clock.now().getTime() + SOON_MS) throw AppError.field('pageToken', 'CMP-27', { when: istDateTime(new Date(first)) });
+  if (info.scopes && !info.scopes.includes('leads_retrieval')) throw AppError.field('pageToken', 'CMP-28');
+  return first === null ? null : new Date(first);
 }
 
 /** Replace an expired token or secret, or change the form filter, on a manual connection; it is CONNECTED again. */
@@ -633,7 +651,9 @@ export async function updateManual(ctx: AuthContext, id: string, b: { pageToken?
   if (c.channel === 'META' && b.pageToken) {
     const src = c.sources[0]!;
     let token = b.pageToken;
-    try { token = (await meta.page(src.id, b.pageToken)).token; await meta.subscribe(src.id, token); } catch (e) { throw AppError.field('pageToken', 'CMP-22', { reason: (e as Error).message.slice(0, 160) }); }
+    try { token = (await meta.page(src.id, b.pageToken)).token; } catch (e) { throw AppError.field('pageToken', 'CMP-22', { reason: (e as Error).message.slice(0, 160) }); }
+    set.tokenExpiresAt = await checkMetaToken(token);
+    try { await meta.subscribe(src.id, token); } catch (e) { throw AppError.field('pageToken', 'CMP-22', { reason: (e as Error).message.slice(0, 160) }); }
     set.tokenEnc = encryptField(token); set.sources = [{ ...src, tokenEnc: encryptField(token), subscribed: true }];
   }
   if (c.channel === 'LINKEDIN' && b.accessToken) {

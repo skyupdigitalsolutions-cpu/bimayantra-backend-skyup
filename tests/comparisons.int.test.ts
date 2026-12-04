@@ -170,4 +170,4 @@ describe('Q176: a quotation from a comparison opens on the Riders step', () => {
     expect(r.body.data).toMatchObject({ status: 'DRAFT', step: 4 }); // P-27 step 4 = Insurer
     expect(r.body.data.inputs).toMatchObject({ productId: w.p2, sumInsured: 500000, people: w.inputs.people });
   });
-});
+}); 
