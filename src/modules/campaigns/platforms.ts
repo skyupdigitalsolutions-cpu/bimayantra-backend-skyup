@@ -44,10 +44,20 @@ export const meta = {
     return ((j.data ?? []) as Array<{ id: string; name: string; access_token: string }>).map((p) => ({ id: String(p.id), name: String(p.name), token: String(p.access_token) }));
   },
   subscribe: (pageId: string, pageToken: string) => call(`${graph(`${pageId}/subscribed_apps`)}?${qs({ subscribed_fields: 'leadgen', access_token: pageToken })}`, { channel: 'META', method: 'POST' }),
-  /** Manual connections: check a pasted Page ID + Page token and read the Page's name. */
+  /**
+   * Manual connections: check a pasted Page ID + token and read the Page's name. The token may be a Page token, or a
+   * User / System User token with access to the Page (Business settings → System users makes those): Meta subscribes a
+   * Page to leads only with the Page's own token (error #210), so for those we ask Meta for the Page's token and use it
+   * (client report, Dec 2026). A Page token made from a System User or long-lived User token does not expire.
+   */
   async page(pageId: string, pageToken: string) {
     const j = (await call(`${graph(encodeURIComponent(pageId))}?${qs({ fields: 'id,name', access_token: pageToken })}`, { channel: 'META' })).json;
-    return { id: String(j.id ?? pageId), name: String(j.name ?? pageId) };
+    let token = pageToken;
+    try {
+      const t = (await call(`${graph(encodeURIComponent(pageId))}?${qs({ fields: 'access_token', access_token: pageToken })}`, { channel: 'META' })).json;
+      if (typeof t.access_token === 'string' && t.access_token.length >= 20) token = t.access_token;
+    } catch { /* a Page token, or no right to read it: keep the token as pasted */ }
+    return { id: String(j.id ?? pageId), name: String(j.name ?? pageId), token };
   },
   async forms(pageId: string, pageToken: string) {
     const j = (await call(`${graph(`${pageId}/leadgen_forms`)}?${qs({ fields: 'id,name,status', limit: '100', access_token: pageToken })}`, { channel: 'META' })).json;

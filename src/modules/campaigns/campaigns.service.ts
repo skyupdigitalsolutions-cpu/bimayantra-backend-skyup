@@ -608,9 +608,10 @@ export async function connectManual(ctx: AuthContext, b: ConnDetails & {
   if (b.channel === 'META') {
     let page;
     try { page = await meta.page(sourceId, b.pageToken!); } catch (e) { throw AppError.field('pageToken', 'CMP-22', { reason: (e as Error).message.slice(0, 160) }); }
-    try { await meta.subscribe(sourceId, b.pageToken!); } catch (e) { throw AppError.field('pageToken', 'CMP-23', { reason: (e as Error).message.slice(0, 160) }); }
+    // a User / System User token pasted: page.token is the Page's own token, which Meta needs for leads
+    try { await meta.subscribe(sourceId, page.token); } catch (e) { throw AppError.field('pageToken', 'CMP-23', { reason: (e as Error).message.slice(0, 160) }); }
     verifyToken = (b.verifyToken ?? '').trim() || randomBytes(18).toString('base64url');
-    conn.set({ tokenEnc: encryptField(b.pageToken!), sources: [{ id: page.id, name: page.name, tokenEnc: encryptField(b.pageToken!), subscribed: true }], appSecretEnc: encryptField(b.appSecret!), verifyTokenEnc: encryptField(verifyToken) });
+    conn.set({ tokenEnc: encryptField(page.token), sources: [{ id: page.id, name: page.name, tokenEnc: encryptField(page.token), subscribed: true }], appSecretEnc: encryptField(b.appSecret!), verifyTokenEnc: encryptField(verifyToken) });
   } else {
     conn.set({ tokenEnc: encryptField(b.accessToken!), sources: [{ id: sourceId, name: sourceId, subscribed: true }], appSecretEnc: encryptField(b.clientSecret!) });
     try { await linkedin.subscribe(sourceId, b.accessToken!, manualHookUrl(conn.toObject() as ConnectionDoc)); } catch (e) { throw AppError.field('accessToken', 'CMP-22', { reason: (e as Error).message.slice(0, 160) }); }
@@ -631,8 +632,9 @@ export async function updateManual(ctx: AuthContext, id: string, b: { pageToken?
   if (b.formIds) set.formFilter = b.formIds.map((x) => x.trim()).filter(Boolean);
   if (c.channel === 'META' && b.pageToken) {
     const src = c.sources[0]!;
-    try { await meta.page(src.id, b.pageToken); await meta.subscribe(src.id, b.pageToken); } catch (e) { throw AppError.field('pageToken', 'CMP-22', { reason: (e as Error).message.slice(0, 160) }); }
-    set.tokenEnc = encryptField(b.pageToken); set.sources = [{ ...src, tokenEnc: encryptField(b.pageToken), subscribed: true }];
+    let token = b.pageToken;
+    try { token = (await meta.page(src.id, b.pageToken)).token; await meta.subscribe(src.id, token); } catch (e) { throw AppError.field('pageToken', 'CMP-22', { reason: (e as Error).message.slice(0, 160) }); }
+    set.tokenEnc = encryptField(token); set.sources = [{ ...src, tokenEnc: encryptField(token), subscribed: true }];
   }
   if (c.channel === 'LINKEDIN' && b.accessToken) {
     try { await linkedin.subscribe(c.sources[0]!.id, b.accessToken, manualHookUrl(c)); } catch (e) { throw AppError.field('accessToken', 'CMP-22', { reason: (e as Error).message.slice(0, 160) }); }

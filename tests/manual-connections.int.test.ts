@@ -94,6 +94,35 @@ describe('own-app Meta connection', () => {
   });
 });
 
+describe('own-app Meta connection with a User or System User token (client report, Dec 2026: Meta error #210)', () => {
+  it('the Page\'s own token is fetched and used: subscribing and lead reading work, and the Page token is what is kept', async () => {
+    const a = await registerAdvisor('Asha Rao');
+    const USER = 'EAAB-system-user-token-0123456789';
+    const PAGE_TOKEN = 'EAAB-page-token-from-meta-0123456789';
+    const pageOnly = (url: string, ok: () => { status?: number; body: unknown }) => (new URL(url).searchParams.get('access_token') === PAGE_TOKEN ? ok()
+      : { status: 400, body: { error: { message: '(#210) A page access token is required to request this resource.', code: 210 } } });
+    const calls = platform([
+      [new RegExp(`/${PAGE}\\?fields=id%2Cname`), () => ({ body: { id: PAGE, name: 'Asha Insurance' } })],
+      [new RegExp(`/${PAGE}\\?fields=access_token`), () => ({ body: { access_token: PAGE_TOKEN, id: PAGE } })],
+      [new RegExp(`/${PAGE}/subscribed_apps`), (url) => pageOnly(url, () => ({ body: { success: true } }))],
+      [/LEAD_1\?/, (url) => pageOnly(url, () => ({ body: lead('LEAD_1', 'FORM_9', '9876500101') }))],
+    ]);
+    const appSecret = 'asha-own-meta-app-secret';
+    const r = await as(a.token).post('/campaigns/connections/manual', { channel: 'META', name: 'Diwali leads', pageId: PAGE, pageToken: USER, appSecret });
+    expect(r.body.error ?? null).toBeNull();
+    expect(r.status).toBe(201);
+    expect(calls.filter((c) => c.url.includes('subscribed_apps')).every((c) => new URL(c.url).searchParams.get('access_token') === PAGE_TOKEN)).toBe(true);
+    // a lead is read with the Page token
+    const id = r.body.data.connection.id;
+    const s = JSON.stringify(leadgen('LEAD_1', 'FORM_9'));
+    const hook = await request(app).post(`/v1/hooks/meta/c/${id}`).set('Content-Type', 'application/json').set('X-Hub-Signature-256', sign(appSecret, s)).send(s);
+    expect(hook.body.data.results).toEqual([{ status: 'IMPORTED', duplicate: false }]);
+    // the replacement screen takes a System User token too
+    const up = await as(a.token).put(`/campaigns/connections/${id}/manual`, { pageToken: USER });
+    expect(up.body.data.status).toBe('CONNECTED');
+  });
+});
+
 describe('own-app LinkedIn connection', () => {
   it('registers lead notifications to its own webhook; the challenge and signatures use the advisor’s client secret', async () => {
     const a = await registerAdvisor('Asha Rao');
