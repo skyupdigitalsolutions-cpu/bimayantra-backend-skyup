@@ -117,7 +117,13 @@ const schema = z.object({
   // Empty in .env (as shipped in .env.example) means "not set".
   DOCUMENT_AI_PROCESSOR_ID: z.preprocess(blankIsUnset, z.string().regex(/^[a-z0-9]+$/).optional()),
   /** Path to the service-account key file. Without it, Google's standard GOOGLE_APPLICATION_CREDENTIALS is used. */
-  DOCUMENT_AI_KEY_FILE: z.string().optional(),
+  DOCUMENT_AI_KEY_FILE: z.preprocess(blankIsUnset, z.string().optional()),
+  /** How the server signs in to Document AI (Dec 2026).
+   *  keyfile = a service-account key file (DOCUMENT_AI_KEY_FILE or GOOGLE_APPLICATION_CREDENTIALS).
+   *  vm      = no key file: the Google Cloud VM's own service account (metadata server). Use it where the organisation
+   *            policy iam.disableServiceAccountKeyCreation blocks key files. The VM needs the "cloud-platform" access
+   *            scope and its service account needs the Document AI API User role. */
+  DOCUMENT_AI_AUTH: z.enum(['keyfile', 'vm']).default('keyfile'),
   /** Brochure reading with an AI model (Nov 2026), after OCR. On when OPENAI_API_KEY is set; BROCHURE_AI=none turns it
    *  off. Only brochures (public insurer documents) are sent, never customer documents. */
   OPENAI_API_KEY: z.preprocess(blankIsUnset, z.string().min(20).optional()),
@@ -158,9 +164,12 @@ if (e.PII_ENCRYPTION_KEY === e.PII_HASH_KEY) fatal('PII_ENCRYPTION_KEY and PII_H
 if (e.DOCUMENT_READER === 'google') {
   if (!(e.DOCUMENT_AI_PROJECT_ID && e.DOCUMENT_AI_PROCESSOR_ID)) fatal('DOCUMENT_READER=google needs DOCUMENT_AI_PROJECT_ID and DOCUMENT_AI_PROCESSOR_ID.');
   // Without credentials Google's library fails in a background promise at the first upload. Refuse to start instead.
-  const keyFile = e.DOCUMENT_AI_KEY_FILE ?? process.env.GOOGLE_APPLICATION_CREDENTIALS;
-  if (!keyFile) fatal('DOCUMENT_READER=google needs DOCUMENT_AI_KEY_FILE: the path to the Document AI service-account key (.json).');
-  else if (!existsSync(keyFile)) fatal(`DOCUMENT_AI_KEY_FILE not found: ${keyFile}`);
+  // DOCUMENT_AI_AUTH=vm: the VM's own service account signs the calls, so no key file is needed.
+  if (e.DOCUMENT_AI_AUTH === 'keyfile') {
+    const keyFile = e.DOCUMENT_AI_KEY_FILE ?? process.env.GOOGLE_APPLICATION_CREDENTIALS;
+    if (!keyFile) fatal('DOCUMENT_READER=google needs DOCUMENT_AI_KEY_FILE: the path to the Document AI service-account key (.json), or DOCUMENT_AI_AUTH=vm on a Google Cloud VM.');
+    else if (!existsSync(keyFile)) fatal(`DOCUMENT_AI_KEY_FILE not found: ${keyFile}`);
+  }
 }
 if (e.FILE_STORAGE === 'cloudinary' && !(e.CLOUDINARY_CLOUD_NAME && e.CLOUDINARY_API_KEY && e.CLOUDINARY_API_SECRET)) {
   fatal('FILE_STORAGE=cloudinary needs CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.');

@@ -16,7 +16,8 @@ let client: InstanceType<typeof v1.DocumentProcessorServiceClient> | null = null
 function google() {
   client ??= new v1.DocumentProcessorServiceClient({
     apiEndpoint: `${env.DOCUMENT_AI_LOCATION}-documentai.googleapis.com`, // regional endpoint: processing stays in that region
-    ...(env.DOCUMENT_AI_KEY_FILE ? { keyFilename: env.DOCUMENT_AI_KEY_FILE } : {}),
+    // DOCUMENT_AI_AUTH=vm: no key file, Google's library uses the VM's own service account (metadata server)
+    ...(env.DOCUMENT_AI_AUTH === 'keyfile' && env.DOCUMENT_AI_KEY_FILE ? { keyFilename: env.DOCUMENT_AI_KEY_FILE } : {}),
   });
   return client;
 }
