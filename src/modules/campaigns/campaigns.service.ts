@@ -251,6 +251,10 @@ export async function retry(ctx: AuthContext, id: string, req: Request) {
 export async function submissions(ctx: AuthContext, q: { status?: string; channel?: string; connectionId?: string }) {
   return Submission.find({ accountId: ctx.accountId, ...(q.status ? { status: q.status } : {}), ...(q.channel ? { channel: q.channel } : {}), ...(q.connectionId ? { connectionId: q.connectionId } : {}) }).sort({ createdAt: -1 }).limit(300).lean<SubmissionDoc[]>();
 }
+/** Form submissions that were linked to an existing customer (their mobile was already a customer), answers as submitted. */
+export async function customerAnswers(ctx: AuthContext, customerId: string) {
+  return (await Submission.find({ accountId: ctx.accountId, customerId }).sort({ createdAt: -1 }).lean<SubmissionDoc[]>()).map((s) => ({ id: s._id, channel: s.channel, status: s.status, at: s.createdAt, answers: s.answers, campaign: (s.meta as { campaignName?: string }).campaignName ?? null }));
+}
 /** All form submissions behind a lead (the original import and any later linked ones), answers as submitted. */
 export async function leadAnswers(ctx: AuthContext, leadId: string) {
   return (await Submission.find({ accountId: ctx.accountId, leadId }).sort({ createdAt: -1 }).lean<SubmissionDoc[]>()).map((s) => ({ id: s._id, channel: s.channel, status: s.status, at: s.createdAt, answers: s.answers, campaign: (s.meta as { campaignName?: string }).campaignName ?? null }));

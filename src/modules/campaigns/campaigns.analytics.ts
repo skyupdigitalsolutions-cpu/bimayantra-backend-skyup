@@ -8,6 +8,7 @@ import { AppError } from '../../lib/errors.js';
 import { decryptField } from '../../lib/crypto.js';
 import { isDuplicateKey } from '../../lib/mongo.js';
 import { Lead } from '../leads/lead.model.js';
+import { Customer } from '../customers/customer.model.js';
 import type { AuthContext } from '../rbac/capabilities.js';
 import { can } from '../rbac/capabilities.js';
 import { AdCampaign, AdCreative, Connection, LeadForm, Submission, type AdCampaignDoc, type ConnectionDoc, type FormDoc, type SubmissionDoc } from './campaign.model.js';
@@ -39,12 +40,54 @@ export async function linkCampaign(s: SubmissionDoc) {
 
 type Row = { id: string; kind: 'CAMPAIGN' | 'FORM'; channel: string; name: string; category?: string | null; status: string; statusReason: string | null; connectionId: string; leads: number; newToday: number; converted: number; lastLeadAt: Date | null; spend?: number | null; currency?: string | null; costPerLead?: number | null; spendSyncedAt?: Date | null; startedOn?: string | null };
 
-async function counts(accountId: string, match: Record<string, unknown>) {
-  const subs = await Submission.find({ accountId, status: { $in: LEAD_STATES }, ...match }, { leadId: 1, createdAt: 1 }).lean<Array<{ leadId: string | null; createdAt: Date }>>();
-  const start = dayStartIst();
+/**
+ * One entry per PERSON a campaign or form brought in. The KPIs, the per-day chart and the leads list all come from here,
+ * so they always agree:
+ *  - the same person submitting again (linked to their open lead) counts once;
+ *  - a submission whose lead was deleted afterwards is not counted;
+ *  - a submission linked to an existing customer counts and is listed as that customer.
+ */
+type Person = {
+  key: string; leadId: string | null; customerId: string | null;
+  firstAt: Date; lastAt: Date; submissions: number; latestSubmissionId: string; firstStatus: string; firstAdCreativeId: string | null;
+  lead?: { _id: string; name: string; mobile: string; status: string; number: string };
+  customer?: { _id: string; name: string; mobile: string; number: string };
+};
+async function people(accountId: string, match: Record<string, unknown>, since?: Date): Promise<Person[]> {
+  const subs = await Submission.find({ accountId, status: { $in: LEAD_STATES }, ...match }, { leadId: 1, customerId: 1, createdAt: 1, status: 1, adCreativeId: 1 })
+    .sort({ createdAt: 1 }).lean<Array<{ _id: string; leadId: string | null; customerId: string | null; createdAt: Date; status: string; adCreativeId?: string | null }>>();
   const leadIds = [...new Set(subs.map((x) => x.leadId).filter(Boolean))] as string[];
-  const converted = leadIds.length ? await Lead.countDocuments({ _id: { $in: leadIds }, status: 'CONVERTED' }) : 0;
-  return { leads: subs.length, newToday: subs.filter((x) => x.createdAt >= start).length, converted, lastLeadAt: subs.length ? new Date(Math.max(...subs.map((x) => x.createdAt.getTime()))) : null };
+  const customerIds = [...new Set(subs.map((x) => x.customerId).filter(Boolean))] as string[];
+  const [leads, customers] = await Promise.all([
+    leadIds.length ? Lead.find({ accountId, _id: { $in: leadIds } }, { name: 1, mobile: 1, status: 1, number: 1 }).lean<NonNullable<Person['lead']>[]>() : [],
+    customerIds.length ? Customer.find({ accountId, _id: { $in: customerIds } }, { name: 1, mobile: 1, number: 1 }).lean<NonNullable<Person['customer']>[]>() : [],
+  ]);
+  const leadMap = new Map(leads.map((l) => [l._id, l]));
+  const customerMap = new Map(customers.map((c) => [c._id, c]));
+  const byKey = new Map<string, Person>();
+  for (const s of subs) {
+    const leadId = s.leadId && leadMap.has(s.leadId) ? s.leadId : null;
+    const customerId = !leadId && s.customerId && customerMap.has(s.customerId) ? s.customerId : null;
+    if (!leadId && !customerId) continue; // the lead was deleted (or nothing was created): not counted, not listed
+    const key = leadId ? `L:${leadId}` : `C:${customerId}`;
+    const p = byKey.get(key);
+    if (p) { p.lastAt = s.createdAt; p.submissions++; p.latestSubmissionId = s._id; continue; }
+    byKey.set(key, { key, leadId, customerId, firstAt: s.createdAt, lastAt: s.createdAt, submissions: 1, latestSubmissionId: s._id, firstStatus: s.status, firstAdCreativeId: s.adCreativeId ?? null,
+      lead: leadId ? leadMap.get(leadId) : undefined, customer: customerId ? customerMap.get(customerId) : undefined });
+  }
+  const all = [...byKey.values()];
+  return since ? all.filter((x) => x.firstAt >= since) : all;
+}
+
+async function counts(accountId: string, match: Record<string, unknown>) {
+  const ps = await people(accountId, match);
+  const start = dayStartIst();
+  return {
+    leads: ps.length,
+    newToday: ps.filter((x) => x.firstAt >= start).length,
+    converted: ps.filter((x) => x.lead?.status === 'CONVERTED').length,
+    lastLeadAt: ps.length ? new Date(Math.max(...ps.map((x) => x.lastAt.getTime()))) : null,
+  };
 }
 const connStatus = (c: ConnectionDoc | undefined) => (c && c.status === 'CONNECTED' ? null : 'NOT_SYNCING');
 
@@ -80,23 +123,30 @@ export async function detail(ctx: AuthContext, id: string) {
   const row = c ? await campaignRow(ctx, c, conn) : await formRow(f!, conn);
   const match = c ? { adCampaignId: c._id } : { formId: f!._id };
   const from = new Date(dayStartIst().getTime() - 13 * 86_400_000);
-  const subs = await Submission.find({ accountId: ctx.accountId, status: { $in: LEAD_STATES }, ...match, createdAt: { $gte: from } }, { createdAt: 1, adCreativeId: 1 }).lean<Array<{ createdAt: Date; adCreativeId: string | null }>>();
+  // Same people as the KPIs: each person on the day they first came in
+  const everyone = await people(ctx.accountId!, match);
   const perDay = Array.from({ length: 14 }, (_, i) => { const d = new Date(from.getTime() + i * 86_400_000 + 5.5 * 3_600_000).toISOString().slice(0, 10); return { date: d, leads: 0 }; });
-  for (const s of subs) { const d = new Date(s.createdAt.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10); const x = perDay.find((p) => p.date === d); if (x) x.leads++; }
+  for (const x of everyone.filter((y) => y.firstAt >= from)) { const d = new Date(x.firstAt.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10); const day = perDay.find((p) => p.date === d); if (day) day.leads++; }
   let byAd: Array<{ adId: string; name: string | null; adSetName: string | null; leads: number }> = [];
   if (c) {
-    const all = await Submission.aggregate<{ _id: string | null; n: number }>([{ $match: { accountId: ctx.accountId, status: { $in: LEAD_STATES }, adCampaignId: c._id } }, { $group: { _id: '$adCreativeId', n: { $sum: 1 } } }]);
+    const perAd = new Map<string, number>();
+    for (const x of everyone) if (x.firstAdCreativeId) perAd.set(x.firstAdCreativeId, (perAd.get(x.firstAdCreativeId) ?? 0) + 1);
     const ads = new Map((await AdCreative.find({ campaignId: c._id }).lean<Array<{ _id: string; externalAdId: string; name: string | null; adSetName: string | null }>>()).map((a) => [a._id, a]));
-    byAd = all.filter((x) => x._id).map((x) => { const a = ads.get(x._id!); return { adId: a?.externalAdId ?? x._id!, name: a?.name ?? null, adSetName: a?.adSetName ?? null, leads: x.n }; }).sort((a, b) => b.leads - a.leads);
+    byAd = [...perAd.entries()].map(([id, n]) => { const a = ads.get(id); return { adId: a?.externalAdId ?? id, name: a?.name ?? null, adSetName: a?.adSetName ?? null, leads: n }; }).sort((a, b) => b.leads - a.leads);
   }
   return { ...row, conversionRate: row.leads ? Math.round((row.converted * 1000) / row.leads) / 10 : 0, leadsPerDay: perDay, leadsByAd: byAd };
 }
-/** GET /campaigns/:id/leads: the campaign's or form's leads with their current status, newest first. */
+/**
+ * GET /campaigns/:id/leads: one row per person, newest first. kind LEAD links to the lead; kind CUSTOMER is a submission
+ * whose mobile already belonged to a customer (shown so the list matches the Leads count). submissions = how many times
+ * this person sent the form or ad.
+ */
 export async function leads(ctx: AuthContext, id: string) {
   const { c, f } = await load(ctx, id);
-  const subs = await Submission.find({ accountId: ctx.accountId, status: { $in: LEAD_STATES }, ...(c ? { adCampaignId: c._id } : { formId: f!._id }) }, { leadId: 1, createdAt: 1, status: 1 }).sort({ createdAt: -1 }).limit(300).lean<Array<{ _id: string; leadId: string | null; createdAt: Date; status: string }>>();
-  const ls = new Map((await Lead.find({ _id: { $in: subs.map((s) => s.leadId).filter(Boolean) } }, { name: 1, mobile: 1, status: 1, number: 1 }).lean<Array<{ _id: string; name: string; mobile: string; status: string; number: string }>>()).map((l) => [l._id, l]));
-  return subs.filter((s) => s.leadId && ls.has(s.leadId)).map((s) => { const l = ls.get(s.leadId!)!; return { submissionId: s._id, leadId: l._id, number: l.number, name: l.name, mobile: l.mobile, leadStatus: l.status, linkedToExisting: s.status === 'LINKED', at: s.createdAt }; });
+  const ps = await people(ctx.accountId!, c ? { adCampaignId: c._id } : { formId: f!._id });
+  return ps.sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime()).slice(0, 300).map((x) => (x.lead
+    ? { submissionId: x.latestSubmissionId, kind: 'LEAD', leadId: x.leadId, customerId: null, number: x.lead.number, name: x.lead.name, mobile: x.lead.mobile, leadStatus: x.lead.status, linkedToExisting: x.firstStatus === 'LINKED', submissions: x.submissions, at: x.lastAt }
+    : { submissionId: x.latestSubmissionId, kind: 'CUSTOMER', leadId: null, customerId: x.customerId, number: x.customer!.number, name: x.customer!.name, mobile: x.customer!.mobile, leadStatus: null, linkedToExisting: true, submissions: x.submissions, at: x.lastAt }));
 }
 
 /**

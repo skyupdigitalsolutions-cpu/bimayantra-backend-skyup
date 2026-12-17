@@ -76,6 +76,7 @@ export function campaignRoutes() {
   r.get('/connections/:id/sources', allow('campaigns.manage'), validate({ params: cnx }), async (req, res) => sendData(res, await svc.sources(req.auth!, String(req.params.id))));
   r.put('/connections/:id/sources', ...m, validate({ params: cnx, body: z.object({ ids: z.array(z.string().max(120)).max(100) }).strict() }), async (req, res) =>
     sendDone(res, await svc.saveSources(req.auth!, String(req.params.id), req.body.ids, req), 'CMP-11'));
+  r.get('/customers/:customerId/answers', validate({ params: z.object({ customerId: z.string().regex(/^cus_[a-f0-9]{28}$/) }) }), async (req, res) => sendData(res, await svc.customerAnswers(req.auth!, String(req.params.customerId))));
   r.get('/leads/:leadId/answers', validate({ params: z.object({ leadId: z.string().regex(/^led_[a-f0-9]{28}$/) }) }), async (req, res) => sendData(res, await svc.leadAnswers(req.auth!, String(req.params.leadId))));
   // Stage H: campaign list, detail and leads (ids: adc_ = platform campaign, lfm_ = website or LinkedIn form)
   const camp = z.object({ id: z.string().regex(/^(adc|lfm)_[a-f0-9]{28}$/) });
