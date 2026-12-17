@@ -186,7 +186,7 @@ const featureValues = z.record(z.string().max(60), z.object({ value: z.union([z.
 /** Change #2: one variant (Silver, Gold…): its cover type, sum-insured range inside the product's, and its own values. */
 export const variantInput = z.object({
   name: required(shortText()), coverType: optional(enumOf(['INDIVIDUAL', 'FLOATER'] as const)),
-  sumInsuredMin: optional(rupees()), sumInsuredMax: optional(rupees()), features: featureValues.optional(),
+  sumInsuredMin: optional(rupees()), sumInsuredMax: optional(rupees()), entryAgeMin: optional(age()), entryAgeMax: optional(age()), features: featureValues.optional(),
 }).strict();
 const variantsList = z.array(variantInput).max(50);
 const prdId = z.object({ id: z.string().regex(/^prd_[a-f0-9]{28}$/) });

@@ -1,8 +1,8 @@
 /**
  * Changes #2 and #5: product variants and own features.
  *
- * Q4 defaults (to confirm): variants exist on SkyUp-verified and own products alike; price versions, riders, entry ages
- * and policy terms stay on the PRODUCT; each variant has a name, cover type, a sum-insured range inside the product's,
+ * Q4 defaults (to confirm): variants exist on SkyUp-verified and own products alike; price versions, riders and policy
+ * terms stay on the PRODUCT; a variant may carry its own entry ages (Dec 2026), else the product's apply; each variant has a name, cover type, a sum-insured range inside the product's,
  * and its own feature values. A feature value missing on a variant falls back to the product version's value, so a
  * product without variants behaves exactly as before (one default variant, "Standard").
  *
@@ -25,6 +25,7 @@ export type FeatureValue = { value?: string | number | boolean | null; page?: nu
 export interface CustomFeature { key?: string; name: string; origin?: 'ADVISOR' | 'AI_SUGGESTED' | 'SKYUP'; group?: string | null; dataType?: string }
 export interface VariantInput {
   name: string; coverType?: 'INDIVIDUAL' | 'FLOATER' | null; sumInsuredMin?: number | null; sumInsuredMax?: number | null;
+  entryAgeMin?: number | null; entryAgeMax?: number | null;
   features?: Record<string, FeatureValue>;
 }
 type ProductSi = { options?: number[]; min?: number | null; max?: number | null } | undefined;
@@ -66,6 +67,8 @@ export function checkVariants(variants: VariantInput[], si: ProductSi, featureKe
     else if (b.min !== null && b.max !== null && ((lo !== null && lo < b.min) || (hi !== null && hi > b.max))) {
       errs.push({ field: `variants.${i}.sumInsuredMin`, messageId: 'CAT-47', params: { min: b.min, max: b.max } });
     }
+    const aLo = v.entryAgeMin ?? null; const aHi = v.entryAgeMax ?? null;
+    if (aLo !== null && aHi !== null && aLo > aHi) errs.push({ field: `variants.${i}.entryAgeMax`, messageId: 'CAT-16' });
     for (const k of Object.keys(v.features ?? {})) if (!featureKeys.has(k)) errs.push({ field: `variants.${i}.features.${k}`, messageId: 'VAL-22' });
   });
   if (errs.length) throw AppError.fields(errs);
@@ -85,6 +88,7 @@ export async function writeVariants(productId: string, versionId: string, data: 
   const docs = variants?.length
     ? variants.map((v, i) => ({
       productId, productVersionId: versionId, name: v.name.trim(), coverType: v.coverType ?? null, sumInsuredMin: v.sumInsuredMin ?? null, sumInsuredMax: v.sumInsuredMax ?? null,
+      entryAgeMin: v.entryAgeMin ?? null, entryAgeMax: v.entryAgeMax ?? null,
       features: v.features ?? {}, position: i, isDefault: i === 0, status: 'ACTIVE',
     }))
     : [defaultVariantFields({ _id: versionId, productId, data: data ?? {} })];
@@ -98,8 +102,9 @@ export async function copyVariants(fromVersionId: string, toVersionId: string, s
   await ProductVariant.insertMany(rows.map(({ _id: _x, createdAt: _c, updatedAt: _u, ...v }) => ({ ...v, productVersionId: toVersionId })) as never[], { session: session ?? undefined });
 }
 
-export const asInput = (v: Pick<VariantDoc, 'name' | 'coverType' | 'sumInsuredMin' | 'sumInsuredMax' | 'features'>): VariantInput =>
-  ({ name: v.name, coverType: (v.coverType ?? null) as VariantInput['coverType'], sumInsuredMin: v.sumInsuredMin ?? null, sumInsuredMax: v.sumInsuredMax ?? null, features: (v.features ?? {}) as Record<string, FeatureValue> });
+export const asInput = (v: Pick<VariantDoc, 'name' | 'coverType' | 'sumInsuredMin' | 'sumInsuredMax' | 'entryAgeMin' | 'entryAgeMax' | 'features'>): VariantInput =>
+  ({ name: v.name, coverType: (v.coverType ?? null) as VariantInput['coverType'], sumInsuredMin: v.sumInsuredMin ?? null, sumInsuredMax: v.sumInsuredMax ?? null,
+    entryAgeMin: v.entryAgeMin ?? null, entryAgeMax: v.entryAgeMax ?? null, features: (v.features ?? {}) as Record<string, FeatureValue> });
 
 /** A version's variants, each with its features merged over the product's (what screens and comparisons show). */
 export async function variantsOf(versionId: string, productFeatures: Record<string, FeatureValue> = {}, show: (v: FeatureValue) => FeatureValue = (v) => v) {
@@ -107,7 +112,8 @@ export async function variantsOf(versionId: string, productFeatures: Record<stri
   return rows.map((v) => {
     const merged = { ...productFeatures, ...((v.features ?? {}) as Record<string, FeatureValue>) };
     return {
-      id: v._id, name: v.name, coverType: v.coverType ?? null, sumInsuredMin: v.sumInsuredMin ?? null, sumInsuredMax: v.sumInsuredMax ?? null, isDefault: !!v.isDefault, position: v.position,
+      id: v._id, name: v.name, coverType: v.coverType ?? null, sumInsuredMin: v.sumInsuredMin ?? null, sumInsuredMax: v.sumInsuredMax ?? null,
+      entryAgeMin: v.entryAgeMin ?? null, entryAgeMax: v.entryAgeMax ?? null, isDefault: !!v.isDefault, position: v.position,
       features: Object.fromEntries(Object.entries(merged).map(([k, x]) => [k, show(x)])),
     };
   });

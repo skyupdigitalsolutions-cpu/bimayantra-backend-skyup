@@ -15,6 +15,8 @@ const variantSchema = new Schema(
     name: { type: String, required: true },
     coverType: { type: String, enum: ['INDIVIDUAL', 'FLOATER', null], default: null },
     sumInsuredMin: { type: Number, default: null }, sumInsuredMax: { type: Number, default: null },
+    /** The variant's own entry ages (years); null = the product's adult entry ages apply. */
+    entryAgeMin: { type: Number, default: null }, entryAgeMax: { type: Number, default: null },
     position: { type: Number, default: 0 },
     status: { type: String, enum: ['ACTIVE', 'WITHDRAWN'], default: 'ACTIVE' },
     isDefault: { type: Boolean, default: false },

@@ -131,6 +131,18 @@ describe('#2 #5 variants and own features on an own product', () => {
     expect((await fields({ variants: Array.from({ length: 11 }, (_, i) => ({ name: `V${i}` })) })).fields[0]).toMatchObject({ field: 'variants', messageId: 'CAT-49' });
   });
 
+  it('a variant keeps its own entry ages (Dec 2026): saved, returned, carried into an edit; from > to is CAT-16', async () => {
+    const w = await world();
+    const r = await own(w, { variants: [{ name: 'Silver', entryAgeMin: 18, entryAgeMax: 65 }, { name: 'Gold' }] });
+    expect(r.status).toBe(201);
+    const p = r.body.data;
+    expect(p.variants[0]).toMatchObject({ name: 'Silver', entryAgeMin: 18, entryAgeMax: 65 });
+    expect(p.variants[1]).toMatchObject({ name: 'Gold', entryAgeMin: null, entryAgeMax: null }); // the product's ages apply
+    const e1 = (await w.A.put(`/my-products/${p.id}`, { version: p.version, data: p.publishedVersion.entered })).body.data;
+    expect(e1.variants[0]).toMatchObject({ entryAgeMin: 18, entryAgeMax: 65 });
+    expect((await own(w, { variants: [{ name: 'Gold', entryAgeMin: 70, entryAgeMax: 18 }] })).body.error.fields[0]).toMatchObject({ field: 'variants.0.entryAgeMax', messageId: 'CAT-16' });
+  });
+
   it('a product without variants gets one default "Standard" variant from its own values', async () => {
     const w = await world();
     const p = (await own(w, {})).body.data;
