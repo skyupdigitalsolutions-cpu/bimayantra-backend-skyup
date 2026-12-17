@@ -12,7 +12,9 @@ const humanise = (key: string) => {
 };
 
 export function toField(issue: ZodIssue, labels: Record<string, string>) {
-  const field = issue.path.join('.') || '(request)';
+  // An unknown key on a strict object names the key itself (e.g. variants.0.entryAgeMin), not only its parent
+  const path = issue.code === 'unrecognized_keys' && issue.keys.length ? [...issue.path, issue.keys[0]!] : issue.path;
+  const field = path.join('.') || '(request)';
   const label = labels[field] ?? labels[String(issue.path[0])] ?? humanise(String(issue.path.at(-1) ?? 'value'));
   const params = { 'Field label': label, ...((issue as { params?: Record<string, string | number> }).params ?? {}) };
   let messageId: MessageId;
